@@ -1,7 +1,7 @@
 {
   "name": "glbitm-attendance-system",
   "version": "12.0.0",
-  "description": "GLBITM Attendance Intelligence System — Render + Supabase Postgres (persistent cloud DB) · v9.3: SMTP email, security headers, smoke test, release kit",
+  "description": "GLBIM Attendance Intelligence System — Render + Supabase Postgres (persistent cloud DB) · v9.3: SMTP email, security headers, smoke test, release kit",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

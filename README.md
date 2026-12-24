@@ -1,4 +1,4 @@
-# GLBITM Attendance Intelligence System
+# GLBIM Attendance Intelligence System
 
 Production-ready, role-based **Attendance Management System** for **G.L. Bajaj Institute of Technology & Management, Greater Noida** — 7 programs (B.Tech ×9 branches, BCA, BBA, MCA, MBA, PGDM, M.Tech), anti-proxy self-marking, Daily Work Reports, Student Progress Reports, year rollover + alumni archive, and a persistent cloud PostgreSQL database.
 
@@ -71,7 +71,7 @@ First boot on a fresh DB (without seed) shows a **setup wizard** to create the f
 | `NODE_VERSION` | on Render | `22` |
 | `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASS` | optional | Real emails: OTP 2FA, defaulter alerts, announcements, leave decisions. Without them emails log to console and OTP shows as a dev code on screen. Gmail: use an **App Password** with `SMTP_PORT=465`. |
 | `SMTP_FROM` | optional | Custom From address (defaults to `SMTP_USER`) |
-| `GL_CAMPUS_LAT` / `GL_CAMPUS_LNG` / `GL_CAMPUS_RADIUS` | optional | Geo-fence (defaults: GLBITM campus, 28.4702 / 77.6718 / 800 m) |
+| `GL_CAMPUS_LAT` / `GL_CAMPUS_LNG` / `GL_CAMPUS_RADIUS` | optional | Geo-fence (defaults: GLBIM campus, 28.4702 / 77.6718 / 800 m) |
 | `HARDWARE_KEY` | optional | RFID device endpoint key (default `demo-hardware-key`) |
 | `SEED_DEMO` | local only | `1` seeds demo data. **Do not set in production.** |
 

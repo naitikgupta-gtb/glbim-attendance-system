@@ -75,7 +75,7 @@ const DEVICE_ID = (() => { let d = localStorage.getItem('ams_device'); if (!d) {
 const GL_SVG = `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><path d="M32 2 58 12v22c0 15-11 25-26 28C17 59 6 49 6 34V12Z" fill="#24387f" stroke="rgba(255,255,255,.35)" stroke-width="1.5"/><text x="32" y="39" text-anchor="middle" font-family="Arial" font-size="21" font-weight="700" fill="#fff">GL</text></svg>`;
 function mountLogo(el) {
   const img = document.createElement('img');
-  img.src = 'assets/logo.png'; img.alt = 'GLBITM';
+  img.src = 'assets/logo.png'; img.alt = 'GLBIM';
   img.onload = () => { el.innerHTML = ''; el.appendChild(img); };
   img.onerror = () => { el.innerHTML = GL_SVG; };
   setTimeout(() => { if (!el.firstChild) el.innerHTML = GL_SVG; }, 1500);
@@ -260,14 +260,16 @@ const IC = {
   users: SVG('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M17.5 14.7c2.4.7 4 2.3 4 5.3"/>', 19),
   clock: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 19),
   chart: SVG('<path d="M6 20v-7M12 20V5M18 20v-4"/><path d="M3 20h18"/>', 19),
+  internal: SVG('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6"/><path d="M9.5 11.5h.01M12 11.5h.01M14.5 11.5h.01M9.5 14.5h.01M12 14.5h.01M14.5 14.5h.01"/><path d="M9.5 18h5"/>'),
+  reportBuilder: SVG('<rect x="3" y="4" width="18" height="6" rx="1.5"/><path d="M6 10v9a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-9"/><path d="M9 14.5h6M9 17h4"/>'),
 };
 const NAVS = {
-  admin: [ ['overview',''],['students',''],['teachers',''],['timetable',''],['dwreports',''],['progress',''],['reports',''],['archive',''],['requests',''],['announce',''],['audit',''] ],
-  teacher: [ ['mark',''],['marks',''],['dwr',''],['assn',''],['notes',''],['progress',''],['timetable',''],['sessions',''] ],
+  admin: [ ['overview',''],['students',''],['teachers',''],['timetable',''],['dwreports',''],['progress',''],['internal',''],['reports',''],['reportBuilder',''],['archive',''],['requests',''],['announce',''],['audit',''] ],
+  teacher: [ ['mark',''],['marks',''],['internal',''],['reportBuilder',''],['dwr',''],['assn',''],['notes',''],['progress',''],['timetable',''],['sessions',''] ],
   student: [ ['attendance',''],['assn',''],['notes',''],['selfmark',''],['leave',''],['timetable',''] ],
   parent: [ ['pnotifs',''],['child',''],['childMarks',''],['childAssn',''],['childNotes',''],['childTT',''],['childLeaves',''] ],
 };
-const NAV_TITLES = { overview:'Overview', students:'Manage Students', teachers:'Manage Teachers', timetable:'Timetable', dwreports:'Daily Work Reports (Principal)', reports:'Reports', requests:'Leaves & Corrections', announce:'Announcements', audit:'Audit Log', mark:'Mark Attendance', marks:'Marks Entry', dwr:'Daily Work Report', sessions:'My Sessions', attendance:'My Attendance', selfmark:'Self Mark Attendance', leave:'Apply for Leave', child:'My Child', childMarks:'Marks Report', childAssn:'Assignments', childNotes:'Class Notes', childTT:'Weekly Timetable', childLeaves:'Leave Applications', pnotifs:'Notifications', notes:'Class Notes', assn:'Assignments', progress:'Student Progress Report (SPR)', archive:'Archive & Year Rollover' };
+const NAV_TITLES = { overview:'Overview', students:'Manage Students', teachers:'Manage Teachers', timetable:'Timetable', dwreports:'Daily Work Reports (Principal)', reports:'Reports', requests:'Leaves & Corrections', announce:'Announcements', audit:'Audit Log', mark:'Mark Attendance', marks:'Marks Entry', internal:'Internal Marks (25)', reportBuilder:'Custom Report Builder', dwr:'Daily Work Report', sessions:'My Sessions', attendance:'My Attendance', selfmark:'Self Mark Attendance', leave:'Apply for Leave', child:'My Child', childMarks:'Marks Report', childAssn:'Assignments', childNotes:'Class Notes', childTT:'Weekly Timetable', childLeaves:'Leave Applications', pnotifs:'Notifications', notes:'Class Notes', assn:'Assignments', progress:'Student Progress Report (SPR)', archive:'Archive & Year Rollover' };
 function navLabel(id) { return LANG.en[id] ? t(id) : (NAV_TITLES[id] || id); } /* v112: naye views ka label NAV_TITLES se */
 
 function buildNav() {
@@ -289,7 +291,7 @@ async function startApp() {
   $('#roleBadge').textContent = state.user.role === 'student'
     ? `${classLabel(state.user)} · Sem ${state.user.semester ?? '—'}${state.user.section ? ' · ' + state.user.section : ''}`
     : state.user.role === 'parent' ? 'Parent Portal · read-only'
-    : state.user.role === 'admin' ? 'Admin Console · GLBITM' : 'Teacher Portal · GLBITM';
+    : state.user.role === 'admin' ? 'Admin Console · GLBIM' : 'Teacher Portal · GLBIM';
   $('#dateBadge').textContent = new Date().toLocaleDateString('en-IN', { weekday:'short', day:'numeric', month:'short', year:'numeric' });
   buildNav();
   renderAnnouncements();
@@ -326,13 +328,13 @@ async function checkNotifications() {
       const th = st.threshold || 75;
       if (st.total > 0 && st.percentage < th && localStorage.getItem('ams_lowwarn') !== String(st.percentage)) {
         localStorage.setItem('ams_lowwarn', String(st.percentage));
-        new Notification('⚠️ Low Attendance — GLBITM', { body: `Attendance ${st.percentage}% (${th}% chahiye)!` });
+        new Notification('⚠️ Low Attendance — GLBIM', { body: `Attendance ${st.percentage}% (${th}% chahiye)!` });
       }
     }
     const { items } = await api('/api/announcements');
     if (items.length && items[0].id !== localStorage.getItem('ams_lastAnn')) {
       localStorage.setItem('ams_lastAnn', items[0].id);
-      new Notification('📢 New Announcement — GLBITM', { body: items[0].title });
+      new Notification('📢 New Announcement — GLBIM', { body: items[0].title });
     }
   } catch {}
 }
@@ -414,6 +416,169 @@ function makeWorkbook(sheets, filename) {
   sheets.forEach(([name, ws, cols]) => { if (cols) ws['!cols'] = cols; XLSX.utils.book_append_sheet(wb, ws, name); });
   XLSX.writeFile(wb, filename);
 }
+
+/* ================= v113: INTERNAL MARKS + REPORT BUILDER VIEWS ================= */
+const internalSheetView = {
+  html: () => `
+    <div class="card">
+      <div class="card-head"><h2>Internal Marks (25) — Auto Sheet</h2><span class="badge-soft">Formula admin ne set kiya hai</span></div>
+      <div class="entry-form">
+        <div class="entry-sec">
+          <div class="entry-sec-head"><span class="sec-no">1</span><div><b>Class &amp; subject</b><small>ST-1 / ST-2 / PUT + attendance + discipline + assignment se Internal /25 auto-calc hota hai</small></div></div>
+          <div class="entry-grid">
+            <label class="f"><span>Program</span><select class="input" id="inProgram">${Object.keys(PROGRAMS).map((p)=>`<option>${p}</option>`).join('')}</select></label>
+            <label class="f"><span>Branch</span><select class="input" id="inBranch"></select></label>
+            <label class="f"><span>Semester</span><select class="input" id="inSem"></select></label>
+            <label class="f"><span>Section</span><select class="input" id="inSec"><option value="">All</option>${secOptions()}</select><small class="hint">Khaali = saari sections</small></label>
+            <label class="f"><span>Subject <em>*</em></span><input class="input" id="inSubject" list="inSubList" placeholder="e.g. DBMS" /><datalist id="inSubList">${mySubjects().map((s) => `<option>${esc(s)}</option>`).join('')}</datalist></label>
+          </div>
+        </div>
+        <div class="entry-actions">
+          <span class="spacer muted small" id="inSchemeNote">Formula load ho jayega Load pe</span>
+          <button class="btn btn-primary" id="inLoad">${t('load')} →</button>
+        </div>
+      </div>
+    </div>
+    <div class="card" id="inCard" hidden>
+      <div class="card-head"><h2 id="inTitle">Internal sheet</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm" id="inCsv">⬇️ CSV</button>
+          <button class="btn btn-ghost btn-sm" id="inPrint">🖨️ Print</button></div></div>
+      <p class="muted small" style="margin:0 0 10px;">Test columns me marks bharo → <strong>Internal live calc</strong> hota hai → 💾 Save Components se record → 📤 Publish se student/parent/SPR me dikhta hai.</p>
+      <div class="table-wrap"><table><thead id="inHead"></thead><tbody id="inList"></tbody></table></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+        <button class="btn btn-ghost" id="inSave">💾 Save Components</button>
+        <button class="btn btn-primary" id="inPublish">📤 Publish Internal</button></div>
+    </div>`,
+  init: () => {
+    const picker = wireProgramPicker($('#inProgram'), $('#inBranch'), $('#inSem'), '');
+    const lc = lastClass();
+    picker.set(lc.program || state.user.program || Object.keys(PROGRAMS)[0], lc.branch || state.user.branch || ((PROGRAMS[lc.program || state.user.program] || {}).branches || ['General'])[0], lc.semester || 1);
+    if (lc.section) $('#inSec').value = lc.section;
+    $('#inLoad').addEventListener('click', safe(loadInternalSheet));
+    $('#inSave').addEventListener('click', safe(saveInternalComponents));
+    $('#inPublish').addEventListener('click', safe(publishInternal));
+    $('#inCsv').addEventListener('click', safe(internalCSV));
+    $('#inPrint').addEventListener('click', () => window.print());
+  },
+};
+
+const internalSetupView = {
+  html: () => `
+    <div class="card">
+      <div class="card-head"><h2>Internal Marks Setup — Formula</h2><span class="badge-soft">Sab kuch admin set karega · har subject pe apply</span></div>
+      <p class="muted small" style="margin:0 0 12px;">College pattern: <strong>75 university paper + 25 internal</strong>. Internal = ST-1 + ST-2 + PUT me se <strong>best-2</strong> (converted) + attendance + discipline + assignment. Weights, max marks, best-count, attendance slabs — sab dynamic hai.</p>
+      <div class="settings-cols">
+        <div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+            <label style="display:grid;gap:6px;font-size:.8rem;font-weight:600;">Internal total
+              <input class="input" type="number" id="isTotal" min="1" max="100" style="max-width:100px;" /></label>
+            <span id="isSum"></span>
+          </div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:12px;">
+            <label style="display:grid;gap:6px;font-size:.8rem;font-weight:600;">Tests weight<input class="input" type="number" min="0" step="0.5" id="isWTest" style="max-width:90px;" /></label>
+            <label style="display:grid;gap:6px;font-size:.8rem;font-weight:600;">Attendance weight<input class="input" type="number" min="0" step="0.5" id="isWAtt" style="max-width:90px;" /></label>
+            <label style="display:grid;gap:6px;font-size:.8rem;font-weight:600;">Discipline weight<input class="input" type="number" min="0" step="0.5" id="isWDisc" style="max-width:90px;" /></label>
+            <label style="display:grid;gap:6px;font-size:.8rem;font-weight:600;">Assignment weight<input class="input" type="number" min="0" step="0.5" id="isWAsgn" style="max-width:90px;" /></label>
+          </div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:12px;">
+            <label style="display:grid;gap:6px;font-size:.8rem;font-weight:600;">Best-N of tests<input class="input" type="number" min="1" max="8" id="isBest" style="max-width:80px;" /></label>
+            <label style="display:grid;gap:6px;font-size:.8rem;font-weight:600;">Rank / convert mode<select class="input" id="isRank" style="max-width:300px;"><option value="percent">percent — best-N ka avg % × weight (max alag ho to fair)</option><option value="raw">raw — best-N raw total ÷ unke max × weight</option></select></label>
+          </div>
+          <div style="margin-top:12px;">
+            <label style="display:block;font-size:.8rem;font-weight:600;margin-bottom:6px;">📊 Exam columns (Marks Entry me isi naam se bharne hain)</label>
+            <div id="isTests"></div>
+            <button class="btn btn-ghost btn-sm" id="isAddTest">＋ Exam column</button>
+          </div>
+        </div>
+        <div>
+          <label style="display:block;font-size:.8rem;font-weight:600;margin-bottom:6px;">🎓 Attendance marks mode<select class="input" id="isAttMode" style="max-width:260px;"><option value="slab">slab — % range se marks</option><option value="proportional">proportional — att% × weight ÷ 100</option></select></label>
+          <div id="isSlabs" style="margin-top:8px;"></div>
+          <button class="btn btn-ghost btn-sm" id="isAddSlab">＋ Slab</button>
+          <div style="margin-top:12px;">
+            <label style="display:block;font-size:.8rem;font-weight:600;margin-bottom:6px;">📚 Assignment marks source<select class="input" id="isAsgnMode" style="max-width:260px;"><option value="manual">manual — teacher sheet me direct bhare</option><option value="auto">auto — submitted/total × weight</option></select></label>
+            <p class="muted small" style="margin-top:6px;">Discipline teacher sheet me manually bharte hain.</p>
+          </div>
+          <div style="display:flex;gap:10px;margin-top:14px;">
+            <button class="btn btn-primary" id="isSave">💾 Save Formula</button>
+            <button class="btn btn-ghost" id="isReset">↩️ Default (25 = 10+5+5+5)</button>
+          </div>
+          <p class="muted small" style="margin-top:10px;">Example (default): ST-1 40/50, ST-2 45/50, PUT 55/75 → best-2 % = (80% + 90%) ÷ 2 = 85% → 8.5/10 · Att 92% → slab 4/5 · Discipline 5/5 · Assignment 4/5 → <strong>Internal = 21.5/25</strong></p>
+        </div>
+      </div>
+    </div>`,
+  init: () => {
+    $('#isAddTest').addEventListener('click', () => { state.ischeme.tests.push({ label: `Test-${state.ischeme.tests.length + 1}`, max: 50 }); renderSchemeEditors(); });
+    $('#isAddSlab').addEventListener('click', () => { state.ischeme.attendanceSlabs.push({ min: 0, marks: 0 }); renderSchemeEditors(); });
+    $('#isSave').addEventListener('click', safe(saveInternalSetup));
+    $('#isReset').addEventListener('click', safe(async () => { const { scheme } = await api('/api/internal/scheme?default=1'); state.ischeme = scheme; renderSchemeEditors(); toast('Default formula load ho gaya — Save dabana mat bhoolna.', 'info'); }));
+    ['#isTotal', '#isWTest', '#isWAtt', '#isWDisc', '#isWAsgn'].forEach((sel) => $(sel).addEventListener('input', schemeSumHint));
+    return loadInternalSetup();
+  },
+};
+
+const rbView = {
+  html: () => `
+    <div class="card">
+      <div class="card-head"><h2>Custom Report Builder</h2><span class="badge-soft">Columns tum chuno — print-ready output</span></div>
+      <div class="entry-form">
+        <div class="entry-sec">
+          <div class="entry-sec-head"><span class="sec-no">1</span><div><b>Class</b><small>Marks, attendance, internal — sab auto-load hoga</small></div></div>
+          <div class="entry-grid">
+            <label class="f"><span>Program</span><select class="input" id="rbProgram">${Object.keys(PROGRAMS).map((p)=>`<option>${p}</option>`).join('')}</select></label>
+            <label class="f"><span>Branch</span><select class="input" id="rbBranch"></select></label>
+            <label class="f"><span>Semester</span><select class="input" id="rbSem"></select></label>
+            <label class="f"><span>Section</span><select class="input" id="rbSec"><option value="">All</option>${secOptions()}</select><small class="hint">Khaali = saari sections</small></label>
+          </div>
+        </div>
+        <div class="entry-actions">
+          <span class="spacer muted small" id="rbNote"></span>
+          <button class="btn btn-primary" id="rbLoad">${t('load')} →</button>
+        </div>
+      </div>
+    </div>
+    <div class="card" id="rbBuilder" hidden>
+      <div class="card-head"><h2>2 · Columns chuno</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm" id="rbPresetSt">📋 ST Marks Sheet</button>
+          <button class="btn btn-ghost btn-sm" id="rbPresetDeb">🚫 Debarred List</button>
+          <button class="btn btn-ghost btn-sm" id="rbPresetAll">☑️ Sab columns</button></div></div>
+      <div id="rbCols" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:14px;padding-top:12px;border-top:1px dashed var(--border-strong);">
+        <label class="f" style="min-width:170px;"><span>Report title</span><input class="input" id="rbTitle" value="Student Report" /></label>
+        <label class="f" style="min-width:170px;"><span>Filter</span><select class="input" id="rbFilter"><option value="all">Sab students</option><option value="th">Attendance below threshold (debarred)</option><option value="custom">Custom % se neeche</option></select></label>
+        <label class="f" id="rbCustomWrap" style="min-width:110px;display:none;"><span>Below %</span><input class="input" type="number" id="rbCustom" value="75" /></label>
+        <label class="f" style="min-width:160px;"><span>Sort</span><select class="input" id="rbSort"><option value="name">Name (A-Z)</option><option value="roll">Roll No</option><option value="attlow">Attendance (low first)</option><option value="inthigh">Internal (high first)</option></select></label>
+        <span class="spacer"></span>
+        <button class="btn btn-ghost" id="rbCsv">⬇️ CSV</button>
+        <button class="btn btn-primary" id="rbPrint">🖨️ Print / PDF</button>
+      </div>
+    </div>
+    <div class="card" id="rbPreview" hidden>
+      <div style="text-align:center;margin-bottom:10px;">
+        <div style="font-weight:800;font-size:1.05rem;">GLBIM · Greater Noida</div>
+        <div id="rbPrevTitle" style="font-weight:700;">Student Report</div>
+        <div class="muted small" id="rbPrevMeta"></div></div>
+      <div class="table-wrap"><table><thead id="rbHead"></thead><tbody id="rbBody"></tbody></table></div>
+      <p class="muted small" style="margin-top:8px;" id="rbFoot"></p>
+    </div>`,
+  init: () => {
+    const picker = wireProgramPicker($('#rbProgram'), $('#rbBranch'), $('#rbSem'), '');
+    const lc = lastClass();
+    picker.set(lc.program || state.user.program || Object.keys(PROGRAMS)[0], lc.branch || state.user.branch || ((PROGRAMS[lc.program || state.user.program] || {}).branches || ['General'])[0], lc.semester || 1);
+    if (lc.section) $('#rbSec').value = lc.section;
+    $('#rbLoad').addEventListener('click', safe(loadRbData));
+    $('#rbFilter').addEventListener('change', () => { $('#rbCustomWrap').style.display = $('#rbFilter').value === 'custom' ? '' : 'none'; renderRbTable(); });
+    $('#rbCustom').addEventListener('input', () => renderRbTable());
+    $('#rbSort').addEventListener('change', () => renderRbTable());
+    $('#rbTitle').addEventListener('input', () => renderRbTable());
+    $('#rbPresetSt').addEventListener('click', safe(rbPresetSt));
+    $('#rbPresetDeb').addEventListener('click', safe(rbPresetDeb));
+    $('#rbPresetAll').addEventListener('click', safe(rbPresetAll));
+    $('#rbPrint').addEventListener('click', () => window.print());
+    $('#rbCsv').addEventListener('click', safe(rbCSV));
+  },
+};
 
 /* ================= SECTIONS (pages) ================= */
 const SECTIONS = {
@@ -498,8 +663,8 @@ admin: {
           </div>
         </div>
         <div style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--border-strong);">
-          <label style="display:block;font-size:.8rem;font-weight:600;margin-bottom:6px;">📝 Marks Policy — entry-only</label>
-          <p class="muted small" style="margin-top:4px;">System marks sirf <strong>record</strong> karta hai, calculate nahi karta. College apna internal (e.g. /25) khud calculate karke Marks Entry me <strong>Exam = "Internal", Max = 25</strong> likh ke enter kar deti hai — SPR me wahi entries waise ki waisi dikhti hain.</p>
+          <label style="display:block;font-size:.8rem;font-weight:600;margin-bottom:6px;">📝 Internal Marks (25) — dynamic engine</label>
+          <p class="muted small" style="margin-top:4px;">Formula <strong>admin</strong> set karta hai — <strong>Internal Marks (25)</strong> tab me: ST-1/ST-2/PUT best-2 + attendance + discipline + assignment, sab weights/max/slabs editable. Teacher sheet me auto-calc hota hai, aur 1-click Publish se SPR / student / parent panel me dikh jata hai.</p>
         </div>
         </div>
         </div></div>
@@ -559,7 +724,7 @@ admin: {
             <div class="entry-grid">
               <label class="f"><span>Full name <em>*</em></span><input class="input" id="stName" placeholder="e.g. Aarav Sharma" required /><small class="hint">AKTU records ke hisaab se pura naam</small></label>
               <label class="f"><span>Roll number</span><input class="input" id="stRoll" placeholder="e.g. 230101001" /><small class="hint">Blank chhoda to auto-generate hoga</small></label>
-              <label class="f"><span>Email (alerts)</span><input class="input" id="stEmail" type="email" placeholder="student@glbitm.ac.in" /><small class="hint">Is par attendance alerts jayenge</small></label>
+              <label class="f"><span>Email (alerts)</span><input class="input" id="stEmail" type="email" placeholder="student@glbim.ac.in" /><small class="hint">Is par attendance alerts jayenge</small></label>
               <label class="f"><span>RFID card ID</span><input class="input" id="stCard" placeholder="Optional" /><small class="hint">Gate scanning ke liye</small></label>
             </div>
           </div>
@@ -631,7 +796,7 @@ admin: {
             <div class="entry-sec-head"><span class="sec-no">1</span><div><b>Staff details</b><small>Faculty ki identity aur contact</small></div></div>
             <div class="entry-grid">
               <label class="f"><span>Full name <em>*</em></span><input class="input" id="tcName" placeholder="e.g. Dr. Meera Verma" required /><small class="hint">Official college records ke hisaab se</small></label>
-              <label class="f"><span>Email (2FA OTP)</span><input class="input" id="tcEmail" type="email" placeholder="teacher@glbitm.ac.in" /><small class="hint">Login OTP isi par aayega</small></label>
+              <label class="f"><span>Email (2FA OTP)</span><input class="input" id="tcEmail" type="email" placeholder="teacher@glbim.ac.in" /><small class="hint">Login OTP isi par aayega</small></label>
               <label class="f"><span>Subjects taught</span><input class="input" id="tcSubjects" placeholder="e.g. DSA, DBMS, OS" /><small class="hint">Comma-separated</small></label>
             </div>
           </div>
@@ -773,6 +938,9 @@ admin: {
       return loadAdminReport();
     },
   },
+  /* v113: dynamic internal formula setup (admin) + same report builder as teacher */
+  internal: internalSetupView,
+  reportBuilder: rbView,
   requests: {
     html: () => `<div class="card"><h2>Leave Applications</h2><div id="leaveAdminList"><p class="muted">Loading…</p></div></div>
       <div class="card"><h2>Correction Requests</h2><div id="fixAdminList"><p class="muted">Loading…</p></div></div>`,
@@ -915,7 +1083,7 @@ teacher: {
               <label class="f"><span>Semester</span><select class="input" id="mkSem"></select></label>
               <label class="f"><span>Section</span><select class="input" id="mkSec"><option value="">All</option>${secOptions()}</select><small class="hint">Khaali = saari sections</small></label>
               <label class="f"><span>Subject</span><input class="input" id="mkSubject" list="mkSubList" placeholder="e.g. DBMS" /><datalist id="mkSubList"><option>DBMS</option><option>Data Structures</option><option>Operating Systems</option></datalist></label>
-              <label class="f"><span>Exam</span><input class="input" id="mkExam" list="mkExamList" placeholder="e.g. Internal" /><datalist id="mkExamList"><option>MST-1</option><option>MST-2</option><option>ST-1</option><option>ST-2</option><option>PUT</option><option>Internal</option><option>Practical</option><option>Quiz</option><option>Assignment</option></datalist><small class="hint">College ka calculated internal — Exam="Internal" likh ke enter karo</small></label>
+              <label class="f"><span>Exam</span><input class="input" id="mkExam" list="mkExamList" placeholder="e.g. Internal" /><datalist id="mkExamList"><option>MST-1</option><option>MST-2</option><option>ST-1</option><option>ST-2</option><option>PUT</option><option>Internal</option><option>Practical</option><option>Quiz</option><option>Assignment</option></datalist><small class="hint">ST-1/ST-2/PUT yahan enter karo — Internal /25 ka auto-calc "Internal Marks (25)" tab me hota hai</small></label>
               <label class="f"><span>Max marks</span><input class="input" type="number" id="mkMax" value="30" min="1" /><small class="hint">Internal ho to 25 rakho</small></label>
             </div>
           </div>
@@ -943,6 +1111,9 @@ teacher: {
       $('#mkImport').addEventListener('click', safe(importMarksFile));
     },
   },
+  /* v113: internal /25 auto sheet + same report builder as admin */
+  internal: internalSheetView,
+  reportBuilder: rbView,
   assn: {
     html: () => `
       <div class="card">
@@ -1501,15 +1672,15 @@ async function bulkImportTeachers() {
 function downloadStudentTemplate() {
   if (!window.XLSX) return toast('Excel library load nahi hui (CDN).', 'error');
   const sample = [
-    { role: 'student', name: 'Riya Sharma', rollNo: '251117002101', program: 'BCA', branch: 'General', semester: '1', section: 'A', email: 'riya@student.glbitm.ac.in', fatherName: 'Suresh Sharma', motherName: 'Kavita Sharma', guardianPhone: '9876543210', guardianEmail: 'suresh.sh@gmail.com', username: 'riya', password: 'riya123' },
-    { role: 'student', name: 'Aman Gupta', rollNo: '251117002102', program: 'BCA', branch: 'General', semester: '3', section: 'B', email: 'aman@student.glbitm.ac.in', fatherName: 'Rajesh Gupta', motherName: 'Sunita Gupta', guardianPhone: '9812345678', guardianEmail: 'rajesh.g@gmail.com', username: 'aman', password: 'aman456' },
-    { role: 'student', name: 'Priya Singh', rollNo: '251119001101', program: 'BBA', branch: 'General', semester: '1', section: 'A', email: 'priya@student.glbitm.ac.in', fatherName: 'Mohan Singh', motherName: 'Rekha Singh', guardianPhone: '9765432109', guardianEmail: 'mohan.s@gmail.com', username: 'priya', password: 'priya789' },
-    { role: 'teacher', name: 'Prof. Rajesh Kumar', rollNo: '', program: 'BCA', branch: 'General', semester: '', section: '', email: 'rajesh@glbitm.ac.in', fatherName: '', motherName: '', guardianPhone: '', guardianEmail: '', username: 'rajesh', password: 'teach123', subjects: 'DBMS, Data Structures' },
+    { role: 'student', name: 'Riya Sharma', rollNo: '251117002101', program: 'BCA', branch: 'General', semester: '1', section: 'A', email: 'riya@student.glbim.ac.in', fatherName: 'Suresh Sharma', motherName: 'Kavita Sharma', guardianPhone: '9876543210', guardianEmail: 'suresh.sh@gmail.com', username: 'riya', password: 'riya123' },
+    { role: 'student', name: 'Aman Gupta', rollNo: '251117002102', program: 'BCA', branch: 'General', semester: '3', section: 'B', email: 'aman@student.glbim.ac.in', fatherName: 'Rajesh Gupta', motherName: 'Sunita Gupta', guardianPhone: '9812345678', guardianEmail: 'rajesh.g@gmail.com', username: 'aman', password: 'aman456' },
+    { role: 'student', name: 'Priya Singh', rollNo: '251119001101', program: 'BBA', branch: 'General', semester: '1', section: 'A', email: 'priya@student.glbim.ac.in', fatherName: 'Mohan Singh', motherName: 'Rekha Singh', guardianPhone: '9765432109', guardianEmail: 'mohan.s@gmail.com', username: 'priya', password: 'priya789' },
+    { role: 'teacher', name: 'Prof. Rajesh Kumar', rollNo: '', program: 'BCA', branch: 'General', semester: '', section: '', email: 'rajesh@glbim.ac.in', fatherName: '', motherName: '', guardianPhone: '', guardianEmail: '', username: 'rajesh', password: 'teach123', subjects: 'DBMS, Data Structures' },
   ];
   const ws = XLSX.utils.json_to_sheet(sample);
   ws['!cols'] = [{wch:9},{wch:18},{wch:15},{wch:9},{wch:9},{wch:9},{wch:8},{wch:28},{wch:16},{wch:16},{wch:13},{wch:24},{wch:11},{wch:11},{wch:26}];
   const help = XLSX.utils.aoa_to_sheet([
-    ['GLBITM (BCA + BBA) Bulk Import — INSTRUCTIONS'], [],
+    ['GLBIM (BCA + BBA) Bulk Import — INSTRUCTIONS'], [],
     ['SYSTEM SIRF BCA + BBA DEPARTMENT KE LIYE HAI — program me BCA ya BBA likho.'],
     ['Kuch bhi reject NAHI hota:'],
     ['  • Username/password missing? → auto-generate (roll no / username hi password)'],
@@ -1538,14 +1709,14 @@ function downloadStudentTemplate() {
     ['program values: BCA, BBA  |  branch: General  |  semester: 1-6'],
     ['username UNIQUE hona chahiye (duplicate ho to system khud 2, 3 laga dega).'],
   ]);
-  makeWorkbook([['Data', ws, null], ['Instructions', help, [{ wch: 90 }]]], 'GLBITM-BCA-BBA-import-template.xlsx');
+  makeWorkbook([['Data', ws, null], ['Instructions', help, [{ wch: 90 }]]], 'GLBIM-BCA-BBA-import-template.xlsx');
   toast('Template downloaded — Instructions sheet padhna!');
 }
 function downloadTeacherTemplate() {
   if (!window.XLSX) return toast('Excel library load nahi hui (CDN).', 'error');
   const sample = [
-    { name: 'Prof. Rajesh Kumar', username: 'rajesh', password: 'teach123', program: 'BCA', branch: 'General', email: 'rajesh@glbitm.ac.in', subjects: 'DBMS, Data Structures' },
-    { name: 'Prof. Sunita Jain', username: 'sunita', password: 'teach123', program: 'BBA', branch: 'General', email: 'sunita@glbitm.ac.in', subjects: 'Business Accounting' },
+    { name: 'Prof. Rajesh Kumar', username: 'rajesh', password: 'teach123', program: 'BCA', branch: 'General', email: 'rajesh@glbim.ac.in', subjects: 'DBMS, Data Structures' },
+    { name: 'Prof. Sunita Jain', username: 'sunita', password: 'teach123', program: 'BBA', branch: 'General', email: 'sunita@glbim.ac.in', subjects: 'Business Accounting' },
   ];
   const ws = XLSX.utils.json_to_sheet(sample);
   ws['!cols'] = [{wch:24},{wch:14},{wch:12},{wch:10},{wch:42},{wch:30},{wch:32}];
@@ -1556,7 +1727,7 @@ function downloadTeacherTemplate() {
     ['subjects: comma-separated (Excel me pura value ek hi cell me rakho)'],
     ['username UNIQUE hona chahiye — duplicate skip honge'],
   ]);
-  makeWorkbook([['Teachers', ws, null], ['Instructions', help, [{ wch: 70 }, { wch: 30 }]]], 'GLBITM-teacher-import-template.xlsx');
+  makeWorkbook([['Teachers', ws, null], ['Instructions', help, [{ wch: 70 }, { wch: 30 }]]], 'GLBIM-teacher-import-template.xlsx');
   toast('Teacher template downloaded!');
 }
 async function removeUser(id) {
@@ -2142,6 +2313,368 @@ async function saveMarks() {
   toast(res.message);
 }
 
+/* ================= v113: DYNAMIC INTERNAL MARKS (client engine) ================= */
+const normExamKey = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const findMark = (arr, label) => (arr || []).find((m) => normExamKey(m.exam) === normExamKey(label));
+const fmtMark = (x) => { const n = Math.round(Number(x) * 10) / 10; return Number.isFinite(n) ? String(n) : '—'; };
+/* Mirror of college rule: best-N tests (converted) + attendance + discipline + assignment = Internal /total */
+function computeInternal(scheme, row) {
+  const s = scheme || {};
+  const tests = Array.isArray(s.tests) ? s.tests : [];
+  const scored = tests.map((t) => {
+    const m = findMark(row.marks, t.label);
+    const ok = m && m.status === 'scored' && Number.isFinite(Number(m.score));
+    const max = Math.max(1, Number(t.max) || 1);
+    const raw = ok ? Math.max(0, Number(m.score)) : 0;
+    return { label: t.label, max, raw, pct: ok ? Math.max(0, Math.min(1, Number(m.score) / Math.max(1, Number(m.max) || max))) : 0 };
+  });
+  let testMarks = 0, usedTests = [];
+  if (scored.length) {
+    const best = [...scored].sort((a, b) => (s.rankBy === 'raw' ? b.raw - a.raw : b.pct - a.pct)).slice(0, Math.min(Math.max(1, Number(s.bestCount) || 2), scored.length));
+    if (s.rankBy === 'raw') {
+      const sumRaw = best.reduce((a, t) => a + t.raw, 0), sumMax = best.reduce((a, t) => a + t.max, 0);
+      testMarks = sumMax ? (sumRaw / sumMax) * (Number(s.testWeight) || 0) : 0;
+    } else testMarks = (best.reduce((a, t) => a + t.pct, 0) / best.length) * (Number(s.testWeight) || 0);
+    usedTests = best.map((t) => t.label);
+  }
+  const attPct = Math.max(0, Math.min(100, Number(row.attPct) || 0));
+  let attMarks = 0;
+  if (s.attendanceMode === 'proportional') attMarks = (attPct / 100) * (Number(s.attendanceWeight) || 0);
+  else { const slab = (s.attendanceSlabs || []).find((x) => attPct >= Number(x.min)); attMarks = slab ? Math.min(Number(s.attendanceWeight) || 0, Number(slab.marks) || 0) : 0; }
+  const dm = findMark(row.marks, 'Discipline');
+  const discMarks = dm && dm.status === 'scored' ? Math.max(0, Math.min(Number(s.disciplineWeight) || 0, Number(dm.score) || 0)) : 0;
+  let asgnMarks = 0;
+  if (s.assignmentMode === 'auto') asgnMarks = (Number(row.asgnTotal) > 0 ? (Number(row.asgnDone) || 0) / Number(row.asgnTotal) : 0) * (Number(s.assignmentWeight) || 0);
+  else { const am = findMark(row.marks, 'Assignment'); asgnMarks = am && am.status === 'scored' ? Math.max(0, Math.min(Number(s.assignmentWeight) || 0, Number(am.score) || 0)) : 0; }
+  const total = Math.max(0, Math.min(Number(s.total) || 25, testMarks + attMarks + discMarks + asgnMarks));
+  return { testMarks, attMarks, discMarks, asgnMarks, total, usedTests, attPct };
+}
+function downloadCSVLocal(headers, rows, filename) {
+  const esc = (v) => { const s2 = String(v == null ? '' : v); return /[",\n]/.test(s2) ? '"' + s2.replace(/"/g, '""') + '"' : s2; };
+  const csv = [headers.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 800);
+}
+/* ---- teacher: internal sheet ---- */
+async function loadInternalSheet() {
+  const subject = $('#inSubject').value.trim();
+  if (!subject) return toast('Subject daalo.', 'error');
+  const qs = `program=${encodeURIComponent($('#inProgram').value)}&branch=${encodeURIComponent($('#inBranch').value)}&semester=${$('#inSem').value}&section=${encodeURIComponent($('#inSec').value)}&subject=${encodeURIComponent(subject)}`;
+  const d = await api(`/api/internal/class?${qs}`);
+  if (!d.students.length) { $('#inCard').hidden = true; return toast('Is class me students nahi mile.', 'error'); }
+  rememberClass($('#inProgram').value, $('#inBranch').value, $('#inSem').value, $('#inSec').value);
+  state.internal = { ...d, subject };
+  renderInternalSheet();
+}
+function internalRowData(sid) {
+  const d = state.internal;
+  const att = d.attByStudent[sid] || { total: 0, attended: 0, subjects: {} };
+  const sb = (att.subjects || {})[d.subject] || { total: 0, attended: 0 };
+  const asg = d.asgnByStudent[sid] || { done: 0, total: 0 };
+  return { marks: d.marksByStudent[sid] || [], attPct: sb.total ? Math.round((sb.attended / sb.total) * 100) : 0, attTotal: sb.total, attAttended: sb.attended, asgnDone: asg.done, asgnTotal: asg.total };
+}
+function renderInternalSheet() {
+  const d = state.internal, s = d.scheme;
+  $('#inCard').hidden = false;
+  $('#inTitle').textContent = `${d.subject} · Internal /${s.total}`;
+  $('#inSchemeNote').textContent = `Best ${s.bestCount} of ${s.tests.map((t) => `${t.label}(/${t.max})`).join(' + ')} → /${s.testWeight} · Att ${s.attendanceMode === 'slab' ? 'slab' : 'prop'} → /${s.attendanceWeight} · Discipline → /${s.disciplineWeight} · Assignment (${s.assignmentMode}) → /${s.assignmentWeight}`;
+  const head = `<tr><th>S.No</th><th>Roll</th><th>Name</th><th>Father's Name</th>` +
+    s.tests.map((t) => `<th>${esc(t.label)} <small style="font-weight:400;">/${t.max}</small></th>`).join('') +
+    `<th>Att% <small style="font-weight:400;">(subject)</small></th>` +
+    `<th>Asgn <small style="font-weight:400;">/${s.assignmentWeight}</small></th>` +
+    `<th>Disc <small style="font-weight:400;">/${s.disciplineWeight}</small></th>` +
+    `<th>Internal <small style="font-weight:400;">/${s.total}</small></th><th>Published</th></tr>`;
+  $('#inHead').innerHTML = head;
+  $('#inList').innerHTML = d.students.map((st, i) => {
+    const rd = internalRowData(st.id);
+    const comp = computeInternal(s, rd);
+    const pub = d.publishedByStudent[st.id];
+    const asgnCell = s.assignmentMode === 'auto'
+      ? `<span class="pill pill-soft" title="auto: submitted/total">${rd.asgnTotal ? `${rd.asgnDone}/${rd.asgnTotal} → ${fmtMark(comp.asgnMarks)}` : '—'}</span>`
+      : (() => { const m = findMark(rd.marks, 'Assignment'); return `<input class="input" style="max-width:70px;text-align:center;" type="number" min="0" max="${s.assignmentWeight}" step="0.5" data-asgn="${st.id}" value="${m && m.status === 'scored' ? m.score : ''}" placeholder="—" />`; })();
+    const discM = findMark(rd.marks, 'Discipline');
+    return `<tr>
+      <td class="muted small">${i + 1}</td>
+      <td class="muted small">${esc(st.rollNo)}</td>
+      <td><strong>${esc(st.name)}</strong></td>
+      <td class="muted small">${esc(st.fatherName || '—')}</td>
+      ${s.tests.map((t) => { const m = findMark(rd.marks, t.label); return `<td><input class="input" style="max-width:70px;text-align:center;" type="number" min="0" max="${t.max}" step="0.5" data-test="${esc(t.label)}" data-sid="${st.id}" value="${m && m.status === 'scored' ? m.score : ''}" placeholder="—" /></td>`; }).join('')}
+      <td><span class="pill ${pctClass(comp.attPct)}" title="${rd.attAttended}/${rd.attTotal} classes (subject)">${comp.attPct}%</span></td>
+      <td>${asgnCell}</td>
+      <td><input class="input" style="max-width:70px;text-align:center;" type="number" min="0" max="${s.disciplineWeight}" step="0.5" data-disc="${st.id}" value="${discM && discM.status === 'scored' ? discM.score : ''}" placeholder="—" /></td>
+      <td><strong style="color:var(--accent, #c0121f);" data-total="${st.id}" title="tests ${fmtMark(comp.testMarks)} (${comp.usedTests.join(' + ') || '—'}) + att ${fmtMark(comp.attMarks)} + disc ${fmtMark(comp.discMarks)} + asgn ${fmtMark(comp.asgnMarks)}">${fmtMark(comp.total)}</strong></td>
+      <td>${pub != null ? `<span class="pill pill-good" title="SPR me published">✓ ${fmtMark(pub)}</span>` : '<span class="muted small">—</span>'}</td>
+    </tr>`;
+  }).join('');
+  $('#inList').querySelectorAll('input[data-test],input[data-asgn],input[data-disc]').forEach((inp) => inp.addEventListener('input', () => itestRecalc(inp.dataset.sid)));
+}
+function itestRecalc(sid) {
+  const d = state.internal, s = d.scheme;
+  if (!d) return;
+  const rd = internalRowData(sid);
+  const marks = (rd.marks || []).filter((m) => !s.tests.some((t) => normExamKey(t.label) === normExamKey(m.exam)) && !['discipline', 'assignment'].includes(normExamKey(m.exam)));
+  for (const t of s.tests) {
+    const el = $(`#inList input[data-test="${CSS.escape(t.label)}"][data-sid="${sid}"]`);
+    if (!el) continue;
+    const v = el.value.trim();
+    if (v !== '') marks.push({ exam: t.label, score: Number(v), max: t.max, status: 'scored' });
+  }
+  const de = $(`#inList input[data-disc="${sid}"]`), dv = de ? de.value.trim() : '';
+  if (dv !== '') marks.push({ exam: 'Discipline', score: Number(dv), max: s.disciplineWeight, status: 'scored' });
+  if (s.assignmentMode === 'manual') { const ae = $(`#inList input[data-asgn="${sid}"]`), av = ae ? ae.value.trim() : ''; if (av !== '') marks.push({ exam: 'Assignment', score: Number(av), max: s.assignmentWeight, status: 'scored' }); }
+  const comp = computeInternal(s, { ...rd, marks });
+  const el = $(`#inList [data-total="${sid}"]`);
+  if (el) { el.textContent = fmtMark(comp.total); el.title = `tests ${fmtMark(comp.testMarks)} (${comp.usedTests.join(' + ') || '—'}) + att ${fmtMark(comp.attMarks)} + disc ${fmtMark(comp.discMarks)} + asgn ${fmtMark(comp.asgnMarks)}`; }
+}
+async function saveInternalComponents() {
+  const d = state.internal, s = d.scheme;
+  if (!d || !d.students.length) return toast('Pehle sheet load karo.', 'error');
+  const byTest = {}, disc = [], asgn = [];
+  $('#inList').querySelectorAll('input[data-sid]').forEach((el) => {
+    const v = el.value.trim(); if (v === '') return;
+    const score = Number(v), sid = el.dataset.sid;
+    if (el.dataset.test != null) (byTest[el.dataset.test] = byTest[el.dataset.test] || []).push({ studentId: sid, score, status: 'scored' });
+    else if (el.dataset.asgn != null) asgn.push({ studentId: sid, score, status: 'scored' });
+    else if (el.dataset.disc != null) disc.push({ studentId: sid, score, status: 'scored' });
+  });
+  const jobs = [];
+  for (const t of s.tests) { const ents = byTest[t.label] || []; if (ents.length) jobs.push(api('/api/marks/bulk', { method: 'POST', body: JSON.stringify({ subject: d.subject, exam: t.label, max: t.max, entries: ents }) })); }
+  if (disc.length) jobs.push(api('/api/marks/bulk', { method: 'POST', body: JSON.stringify({ subject: d.subject, exam: 'Discipline', max: s.disciplineWeight, entries: disc }) }));
+  if (s.assignmentMode === 'manual' && asgn.length) jobs.push(api('/api/marks/bulk', { method: 'POST', body: JSON.stringify({ subject: d.subject, exam: 'Assignment', max: s.assignmentWeight, entries: asgn }) }));
+  if (!jobs.length) return toast('Kuch bhi bhara nahi — pehle marks daalo.', 'error');
+  await Promise.all(jobs);
+  toast(`✅ ${jobs.length} component group save ho gaye — ab 📤 Publish Internal daba do.`);
+  await loadInternalSheet();
+}
+async function publishInternal() {
+  const d = state.internal, s = d.scheme;
+  if (!d || !d.students.length) return toast('Pehle sheet load karo.', 'error');
+  const entries = d.students.map((st) => {
+    itestRecalc(st.id);
+    const el = $(`#inList [data-total="${st.id}"]`);
+    return { studentId: st.id, score: Number((el.textContent || '0').trim()) || 0 };
+  });
+  if (!confirm(`Publish ${d.subject} internal (/${s.total}) for ${entries.length} students?\nYe SPR, student panel aur parent panel me "Internal" exam ke roop me dikhega.`)) return;
+  const r = await api('/api/internal/publish', { method: 'POST', body: JSON.stringify({ subject: d.subject, total: s.total, entries }) });
+  toast(r.message);
+  await loadInternalSheet();
+}
+function internalCSV() {
+  const d = state.internal, s = d.scheme;
+  if (!d) return toast('Pehle sheet load karo.', 'error');
+  const heads = ['S.No', 'Roll', 'Name', "Father's Name", ...s.tests.map((t) => `${t.label} (/${t.max})`), 'Att%', `Assignment (/${s.assignmentWeight})`, `Discipline (/${s.disciplineWeight})`, `Internal (/${s.total})`];
+  const tv = (rd, label) => { const m = findMark(rd.marks, label); return m && m.status === 'scored' ? m.score : ''; };
+  const rows = d.students.map((st, i) => {
+    const rd = internalRowData(st.id);
+    const comp = computeInternal(s, rd);
+    return [i + 1, st.rollNo, st.name, st.fatherName || '', ...s.tests.map((t) => tv(rd, t.label)), comp.attPct + '%', s.assignmentMode === 'auto' ? `${rd.asgnDone}/${rd.asgnTotal}` : tv(rd, 'Assignment'), tv(rd, 'Discipline'), fmtMark(comp.total)];
+  });
+  downloadCSVLocal(heads, rows, `internal-${d.subject.replace(/[^a-z0-9]+/gi, '-')}-${todayISO()}.csv`);
+}
+/* ---- admin: internal scheme setup ---- */
+async function loadInternalSetup() {
+  const { scheme } = await api('/api/internal/scheme');
+  state.ischeme = JSON.parse(JSON.stringify(scheme));
+  renderSchemeEditors();
+}
+function renderSchemeEditors() {
+  const s = state.ischeme;
+  $('#isTotal').value = s.total;
+  $('#isWTest').value = s.testWeight; $('#isWAtt').value = s.attendanceWeight; $('#isWDisc').value = s.disciplineWeight; $('#isWAsgn').value = s.assignmentWeight;
+  $('#isBest').value = s.bestCount; $('#isRank').value = s.rankBy;
+  $('#isAttMode').value = s.attendanceMode; $('#isAsgnMode').value = s.assignmentMode;
+  $('#isTests').innerHTML = s.tests.map((t, i) => `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+      <input class="input" style="flex:1;min-width:120px;max-width:220px;" value="${esc(t.label)}" data-ti="${i}" data-tf="label" placeholder="ST-1" />
+      <input class="input" type="number" min="1" style="max-width:90px;" value="${t.max}" data-ti="${i}" data-tf="max" title="max marks" />
+      <button class="btn btn-danger btn-sm" data-tdel="${i}" ${s.tests.length <= 1 ? 'disabled' : ''}>✕</button></div>`).join('');
+  $('#isTests').querySelectorAll('[data-ti]').forEach((el) => el.addEventListener('input', () => {
+    const i = Number(el.dataset.ti);
+    if (el.dataset.tf === 'label') state.ischeme.tests[i].label = el.value;
+    else state.ischeme.tests[i].max = Number(el.value) || 1;
+  }));
+  $('#isTests').querySelectorAll('[data-tdel]').forEach((b) => b.addEventListener('click', () => {
+    state.ischeme.tests.splice(Number(b.dataset.tdel), 1);
+    if (state.ischeme.bestCount > state.ischeme.tests.length) state.ischeme.bestCount = state.ischeme.tests.length;
+    renderSchemeEditors();
+  }));
+  $('#isSlabs').innerHTML = s.attendanceSlabs.map((x, i) => `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;align-items:center;">
+      <span class="muted small" style="min-width:96px;">att ≥ <strong>${x.min}%</strong></span>
+      <input class="input" type="number" min="0" max="100" style="max-width:90px;" value="${x.min}" data-si="${i}" data-sf="min" title="min %" />
+      <input class="input" type="number" min="0" step="0.5" style="max-width:90px;" value="${x.marks}" data-si="${i}" data-sf="marks" title="marks" />
+      <button class="btn btn-danger btn-sm" data-sdel="${i}">✕</button></div>`).join('');
+  $('#isSlabs').querySelectorAll('[data-si]').forEach((el) => el.addEventListener('input', () => {
+    const i = Number(el.dataset.si);
+    if (el.dataset.sf === 'min') state.ischeme.attendanceSlabs[i].min = Number(el.value) || 0;
+    else state.ischeme.attendanceSlabs[i].marks = Number(el.value) || 0;
+  }));
+  $('#isSlabs').querySelectorAll('[data-sdel]').forEach((b) => b.addEventListener('click', () => {
+    state.ischeme.attendanceSlabs.splice(Number(b.dataset.sdel), 1);
+    renderSchemeEditors();
+  }));
+  schemeSumHint();
+}
+function schemeSumHint() {
+  const tot = Number(($('#isTotal') || {}).value) || 0;
+  const sum = ['isWTest', 'isWAtt', 'isWDisc', 'isWAsgn'].reduce((a, id) => a + (Number(($(`#${id}`) || {}).value) || 0), 0);
+  const el = $('#isSum');
+  if (el) el.innerHTML = sum === tot ? `<span class="pill pill-good">✓ ${sum} / ${tot}</span>` : `<span class="pill pill-bad">✗ ${sum} ≠ ${tot} — weights ka sum = total hona chahiye</span>`;
+}
+async function saveInternalSetup() {
+  const s = state.ischeme;
+  s.total = Number($('#isTotal').value) || 25;
+  s.testWeight = Number($('#isWTest').value) || 0;
+  s.attendanceWeight = Number($('#isWAtt').value) || 0;
+  s.disciplineWeight = Number($('#isWDisc').value) || 0;
+  s.assignmentWeight = Number($('#isWAsgn').value) || 0;
+  s.bestCount = Number($('#isBest').value) || 2;
+  s.rankBy = $('#isRank').value;
+  s.attendanceMode = $('#isAttMode').value;
+  s.assignmentMode = $('#isAsgnMode').value;
+  s.tests = (s.tests || []).filter((t) => String(t.label || '').trim()).map((t) => ({ label: String(t.label).trim(), max: Math.max(1, Number(t.max) || 1) }));
+  if (!s.tests.length) return toast('Kam se kam ek exam column chahiye.', 'error');
+  s.bestCount = Math.min(Math.max(1, s.bestCount), s.tests.length);
+  const r = await api('/api/admin/internal-scheme', { method: 'PUT', body: JSON.stringify(s) });
+  toast(r.message);
+  state.ischeme = JSON.parse(JSON.stringify(r.scheme));
+  renderSchemeEditors();
+}
+/* ---- teacher/admin: custom report builder ---- */
+async function loadRbData() {
+  const qs = `program=${encodeURIComponent($('#rbProgram').value)}&branch=${encodeURIComponent($('#rbBranch').value)}&semester=${$('#rbSem').value}&section=${encodeURIComponent($('#rbSec').value)}`;
+  const d = await api(`/api/reports/class-data?${qs}`);
+  if (!d.students.length) { $('#rbBuilder').hidden = true; $('#rbPreview').hidden = true; return toast('Is class me students nahi mile.', 'error'); }
+  rememberClass($('#rbProgram').value, $('#rbBranch').value, $('#rbSem').value, $('#rbSec').value);
+  state.rb = { data: d, cols: new Set(['rollNo', 'name', 'fatherName']) };
+  $('#rbNote').textContent = `${d.students.length} students · ${d.subjects.length} subjects with marks · threshold ${d.threshold}%`;
+  renderRbCols();
+  $('#rbBuilder').hidden = false;
+  renderRbTable();
+}
+function rbColDefs() {
+  const d = state.rb.data, s = d.scheme;
+  const defs = [
+    { key: 'rollNo', label: 'Roll No', group: 'Basic' },
+    { key: 'name', label: 'Name', group: 'Basic' },
+    { key: 'fatherName', label: "Father's Name", group: 'Basic' },
+    { key: 'motherName', label: "Mother's Name", group: 'Basic' },
+    { key: 'parentPhone', label: 'Parent Phone', group: 'Basic' },
+    { key: 'section', label: 'Section', group: 'Basic' },
+    { key: 'attOverall', label: 'Overall Att%', group: 'Attendance' },
+  ];
+  const subjects = [...new Set([...(d.subjects || []), ...Object.values(d.att).flatMap((a) => Object.keys(a.subjects || {}))])].sort();
+  for (const sub of subjects) {
+    defs.push({ key: `att>>${sub}`, label: `${sub} · Att%`, group: sub });
+    defs.push({ key: `int>>${sub}`, label: `${sub} · Internal /${s.total}`, group: sub });
+    const exams = [...new Set(d.marks.filter((m) => m.subject === sub).map((m) => m.exam))].sort();
+    for (const ex of exams) defs.push({ key: `exam>>${sub}>>${ex}`, label: `${sub} · ${ex}`, group: sub });
+    defs.push({ key: `asgn>>${sub}`, label: `${sub} · Asgn done`, group: sub });
+  }
+  return defs;
+}
+function renderRbCols() {
+  const groups = [];
+  for (const df of rbColDefs()) { let g = groups.find((x) => x.name === df.group); if (!g) groups.push(g = { name: df.group, items: [] }); g.items.push(df); }
+  $('#rbCols').innerHTML = groups.map((g) => `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;width:100%;">
+      <strong class="muted small" style="min-width:120px;">${esc(g.name)}:</strong>
+      ${g.items.map((df) => `<button class="btn btn-sm ${state.rb.cols.has(df.key) ? 'btn-primary' : 'btn-ghost'}" data-col="${esc(df.key)}">${esc(df.label)}</button>`).join('')}</div>`).join('');
+  $('#rbCols').querySelectorAll('[data-col]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.col;
+    if (state.rb.cols.has(k)) state.rb.cols.delete(k); else state.rb.cols.add(k);
+    b.classList.toggle('btn-primary'); b.classList.toggle('btn-ghost');
+    renderRbTable();
+  }));
+}
+function rbRowData(st, sub) {
+  const d = state.rb.data;
+  const marks = d.marks.filter((m) => m.student_id === st.id && m.subject === sub).map((m) => ({ exam: m.exam, score: m.score, max: m.max, status: m.status }));
+  const a = d.att[st.id] || { total: 0, attended: 0, subjects: {} };
+  const sb = (a.subjects || {})[sub] || { total: 0, attended: 0 };
+  const asg = ((d.asgn || {})[st.id] || {})[sub] || { done: 0, total: 0 };
+  return { marks, attPct: sb.total ? Math.round((sb.attended / sb.total) * 100) : 0, asgnDone: asg.done, asgnTotal: asg.total };
+}
+function rbCell(st, key) {
+  const d = state.rb.data;
+  if (key === 'rollNo') return String(st.rollNo || '');
+  if (key === 'name') return String(st.name || '');
+  if (key === 'fatherName') return String(st.fatherName || '—');
+  if (key === 'motherName') return String(st.motherName || '—');
+  if (key === 'parentPhone') return String(st.parentPhone || '');
+  if (key === 'section') return String(st.section || '');
+  if (key === 'attOverall') { const a = d.att[st.id]; return a && a.total ? `${Math.round((a.attended / a.total) * 100)}%` : '—'; }
+  const parts = key.split('>>');
+  if (parts[0] === 'att') { const rd = rbRowData(st, parts[1]); return rd.attPct ? `${rd.attPct}%` : '—'; }
+  if (parts[0] === 'int') { const rd = rbRowData(st, parts[1]); return fmtMark(computeInternal(d.scheme, rd).total); }
+  if (parts[0] === 'asgn') { const rd = rbRowData(st, parts[1]); return rd.asgnTotal ? `${rd.asgnDone}/${rd.asgnTotal}` : '—'; }
+  if (parts[0] === 'exam') { const sub = parts[1], ex = parts.slice(2).join('>>'); const m = d.marks.find((x) => x.student_id === st.id && x.subject === sub && normExamKey(x.exam) === normExamKey(ex)); if (!m) return '—'; return m.status === 'scored' ? (Number.isFinite(Number(m.score)) ? fmtMark(m.score) : '—') : String(m.status || '').toUpperCase(); }
+  return '';
+}
+function rbRows() {
+  const d = state.rb.data;
+  let rows = [...d.students];
+  const f = $('#rbFilter') ? $('#rbFilter').value : 'all';
+  const th = f === 'custom' ? Number($('#rbCustom').value) || 0 : d.threshold;
+  const pctOf = (st) => { const a = d.att[st.id]; return a && a.total ? Math.round((a.attended / a.total) * 100) : 0; };
+  if (f !== 'all') rows = rows.filter((st) => pctOf(st) < th);
+  const sortV = $('#rbSort') ? $('#rbSort').value : 'name';
+  const intSubs = [...state.rb.cols].filter((k) => k.startsWith('int>>')).map((k) => k.slice(4));
+  const intSum = (st) => (intSubs.length ? intSubs : d.subjects).reduce((a, sub) => a + computeInternal(d.scheme, rbRowData(st, sub)).total, 0);
+  if (sortV === 'roll') rows.sort((x, y) => String(x.rollNo || '').localeCompare(String(y.rollNo || '')));
+  else if (sortV === 'attlow') rows.sort((x, y) => pctOf(x) - pctOf(y));
+  else if (sortV === 'inthigh') rows.sort((x, y) => intSum(y) - intSum(x));
+  else rows.sort((x, y) => String(x.name || '').localeCompare(String(y.name || '')));
+  return rows;
+}
+function renderRbTable() {
+  const rb = state.rb;
+  if (!rb || !rb.data) return;
+  const defs = rbColDefs().filter((df) => rb.cols.has(df.key));
+  if (!defs.length) { $('#rbPreview').hidden = true; return; }
+  $('#rbPreview').hidden = false;
+  const rows = rbRows();
+  const f = $('#rbFilter') ? $('#rbFilter').value : 'all';
+  const th = f === 'custom' ? Number($('#rbCustom').value) || 0 : rb.data.threshold;
+  $('#rbPrevTitle').textContent = ($('#rbTitle').value || 'Student Report').trim();
+  $('#rbPrevMeta').textContent = `${$('#rbProgram').value} ${$('#rbBranch').value} · Sem ${$('#rbSem').value}${$('#rbSec').value ? ` · Sec ${$('#rbSec').value}` : ''} · AY ${state.settings.academicYear || ''} · ${rows.length} students`;
+  $('#rbHead').innerHTML = `<tr><th>S.No</th>${defs.map((df) => `<th>${esc(df.label)}</th>`).join('')}</tr>`;
+  $('#rbBody').innerHTML = rows.map((st, i) => `<tr><td class="muted small">${i + 1}</td>${defs.map((df) => `<td>${esc(rbCell(st, df.key))}</td>`).join('')}</tr>`).join('');
+  $('#rbFoot').textContent = f === 'all' ? `Generated ${new Date().toLocaleString()} · GLBIM Attendance System` : `Filter: attendance < ${th}% · Generated ${new Date().toLocaleString()} · GLBIM Attendance System`;
+}
+function rbPresetSt() {
+  const d = state.rb.data;
+  const cols = new Set(['rollNo', 'name', 'fatherName']);
+  for (const sub of d.subjects) {
+    for (const t of d.scheme.tests) if (d.marks.some((m) => m.subject === sub && normExamKey(m.exam) === normExamKey(t.label))) cols.add(`exam>>${sub}>>${t.label}`);
+    if (d.subjects.includes(sub)) cols.add(`int>>${sub}`);
+  }
+  state.rb.cols = cols;
+  $('#rbTitle').value = 'Sessional Marks Sheet';
+  $('#rbFilter').value = 'all'; $('#rbCustomWrap').style.display = 'none';
+  $('#rbSort').value = 'name';
+  renderRbCols(); renderRbTable();
+}
+function rbPresetDeb() {
+  state.rb.cols = new Set(['rollNo', 'name', 'fatherName', 'parentPhone', 'attOverall']);
+  $('#rbTitle').value = 'Attendance Shortfall (Debarred) List';
+  $('#rbFilter').value = 'th'; $('#rbCustomWrap').style.display = 'none';
+  $('#rbSort').value = 'attlow';
+  renderRbCols(); renderRbTable();
+}
+function rbPresetAll() {
+  state.rb.cols = new Set(rbColDefs().map((df) => df.key));
+  $('#rbFilter').value = 'all'; $('#rbCustomWrap').style.display = 'none';
+  $('#rbSort').value = 'name';
+  renderRbCols(); renderRbTable();
+}
+function rbCSV() {
+  const rb = state.rb;
+  if (!rb || !rb.data) return toast('Pehle Load karo.', 'error');
+  const defs = rbColDefs().filter((df) => rb.cols.has(df.key));
+  if (!defs.length) return toast('Koi column select nahi hai.', 'error');
+  const rows = rbRows().map((st, i) => [i + 1, ...defs.map((df) => rbCell(st, df.key))]);
+  downloadCSVLocal(['S.No', ...defs.map((df) => df.label)], rows, `report-${todayISO()}.csv`);
+}
+
 /* ================= student: selfmark + face ================= */
 function stopSMStream() { if (state.smStream) { state.smStream.getTracks().forEach((t2) => t2.stop()); state.smStream = null; } }
 const loadScript = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
@@ -2604,9 +3137,9 @@ async function showIDCard(id) {
         <dt>Sem/Sec</dt><dd>${u.semester ?? '—'}${u.section ? ' / ' + esc(u.section) : ''}</dd>
         <dt>Portal</dt><dd style="font-size:.74rem;">@${esc(u.username)}</dd></dl>
         <canvas id="idQR"></canvas></div>
-      <div class="id-foot">GLBITM · ${new Date().getFullYear()}</div></div>`;
+      <div class="id-foot">GLBIM · ${new Date().getFullYear()}</div></div>`;
   $('#idModal').hidden = false;
-  if (window.QRCode) { try { await QRCode.toCanvas($('#idQR'), `GLBITM|${u.rollNo || u.id}|${u.name}`, { width: 92, margin: 0 }); } catch {} }
+  if (window.QRCode) { try { await QRCode.toCanvas($('#idQR'), `GLBIM|${u.rollNo || u.id}|${u.name}`, { width: 92, margin: 0 }); } catch {} }
 }
 function printHTML(html) {
   const w = window.open('', '_blank', 'width=700,height=800');

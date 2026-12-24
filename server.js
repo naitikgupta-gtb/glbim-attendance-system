@@ -31,7 +31,7 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 const EDIT_LOCK_MS = 24 * 3600 * 1000;
 const CAMPUS = { lat: Number(process.env.GL_CAMPUS_LAT || 28.4702), lng: Number(process.env.GL_CAMPUS_LNG || 77.6718), radius: Number(process.env.GL_CAMPUS_RADIUS || 800) };
 
-/* v112: GLBITM live system sirf BCA + BBA departments ke liye.
+/* v112: GLBIM live system sirf BCA + BBA departments ke liye.
    Zaroorat padne pe env GL_PROGRAMS={"MCA":{"sems":4,...}} se extend ho jayega. */
 const PROGRAMS = (() => {
   if (process.env.GL_PROGRAMS) {
@@ -81,7 +81,7 @@ let mailer = null;
   mailer = nodemailer.createTransport({ host: SMTP_HOST, port, secure: port === 465, auth: { user: SMTP_USER, pass: SMTP_PASS } });
   console.log(`  📧 SMTP ready → ${SMTP_HOST}:${port}`);
 })();
-const MAIL_FROM = process.env.SMTP_FROM || process.env.SMTP_USER || 'glbitm-attendance';
+const MAIL_FROM = process.env.SMTP_FROM || process.env.SMTP_USER || 'glbim-attendance';
 async function sendMail(to, subject, text) {
   if (!to) return false;
   if (!mailer) { console.log(`  📧 [email hook] to=${to} | ${subject} | ${String(text).slice(0, 80)}`); return false; }
@@ -180,11 +180,11 @@ function ready() {
 async function seedDemo() {
   console.log('  🆕 SEED_DEMO=1 — GL Bajaj demo data seed...');
   const users = [
-    ['A1','admin','Dr. Meera Kapoor','admin','admin123','','',null,'','','meera@glbitm.ac.in','[]'],
-    ['T1','teacher','Prof. Arjun Rao','arjun','teach123','BCA','General',null,'','','arjun@glbitm.ac.in','["Data Structures","DBMS","Operating Systems"]'],
-    ['T2','teacher','Prof. Neha Verma','neha','teach123','BCA','General',null,'','','neha@glbitm.ac.in','["Digital Electronics","Signals & Systems"]'],
-    ['S1','student','Riya Sharma','riya','stud123','BCA','General',3,'A','2301641520001','riya@student.glbitm.ac.in','[]'],
-    ['S2','student','Aman Gupta','aman','stud123','BCA','General',3,'A','2301641520002','aman@student.glbitm.ac.in','[]'],
+    ['A1','admin','Dr. Meera Kapoor','admin','admin123','','',null,'','','meera@glbim.ac.in','[]'],
+    ['T1','teacher','Prof. Arjun Rao','arjun','teach123','BCA','General',null,'','','arjun@glbim.ac.in','["Data Structures","DBMS","Operating Systems"]'],
+    ['T2','teacher','Prof. Neha Verma','neha','teach123','BCA','General',null,'','','neha@glbim.ac.in','["Digital Electronics","Signals & Systems"]'],
+    ['S1','student','Riya Sharma','riya','stud123','BCA','General',3,'A','2301641520001','riya@student.glbim.ac.in','[]'],
+    ['S2','student','Aman Gupta','aman','stud123','BCA','General',3,'A','2301641520002','aman@student.glbim.ac.in','[]'],
     ['S3','student','Sara Khan','sara','stud123','BCA','General',3,'B','2301641520003','','[]'],
     ['S4','student','Dev Patel','dev','stud123','BCA','General',5,'A','2301641020009','','[]'],
     ['S5','student','Ishita Nair','ishita','stud123','BCA','General',3,'A','2301641510011','','[]'],
@@ -255,10 +255,63 @@ async function getDwrConfig() {
   return { compileTime: m.dwr_compile_time || '16:30', periods: Math.min(12, Math.max(1, Number(m.dwr_periods) || 7)) };
 }
 
-/* ---------------- v16.0.0: marks = ENTRY-ONLY (no auto calculation) ----------------
-   Ye system marks sirf RECORD karta hai — koi internal/25 conversion NAHI.
-   College apne hisaab se internal calculate karke Marks Entry me manually enter karti hai
-   (e.g. Exam = "Internal", Max = 25). SPR me wahi raw entries dikhti hain. */
+/* ---------------- v113: DYNAMIC INTERNAL MARKS ENGINE ----------------
+   College rule: 75 marks university paper + 25 internal. Internal 25 me combine hota hai:
+   ST-1(/50), ST-2(/50), PUT(/75) — in 3 me se BEST-2 + attendance + discipline + assignment.
+   Formula poora DYNAMIC hai — admin panel se sab set hota hai (exam columns, max marks,
+   best-count, rank mode, weights, attendance slabs). Har subject pe same scheme chalti hai. */
+const DEFAULT_INTERNAL_SCHEME = {
+  total: 25,
+  tests: [
+    { label: 'ST-1', max: 50 },
+    { label: 'ST-2', max: 50 },
+    { label: 'PUT', max: 75 },
+  ],
+  bestCount: 2,
+  rankBy: 'percent', /* percent = best-N ka avg % × weight (max alag-alag ho to fair) | raw = best-N raw total ÷ unke max total × weight */
+  testWeight: 10,
+  attendanceWeight: 5,
+  attendanceMode: 'slab', /* slab = % range se marks | proportional = att% × weight ÷ 100 */
+  attendanceSlabs: [
+    { min: 95, marks: 5 },
+    { min: 90, marks: 4 },
+    { min: 85, marks: 3 },
+    { min: 80, marks: 2 },
+    { min: 75, marks: 1 },
+    { min: 0, marks: 0 },
+  ],
+  disciplineWeight: 5,
+  assignmentMode: 'manual', /* manual = teacher direct marks bhare | auto = submitted/total × weight */
+  assignmentWeight: 5,
+};
+const numOr = (v, dflt) => { const n = Number(v); return Number.isFinite(n) ? n : dflt; };
+function normalizeInternalScheme(raw) {
+  const d = DEFAULT_INTERNAL_SCHEME;
+  const s = raw && typeof raw === 'object' ? raw : {};
+  const tests = Array.isArray(s.tests) && s.tests.length
+    ? s.tests.filter((t) => t && String(t.label || '').trim()).slice(0, 8)
+        .map((t) => ({ label: String(t.label).trim().slice(0, 40), max: Math.max(1, numOr(t.max, 50)) }))
+    : d.tests;
+  return {
+    total: Math.min(100, Math.max(1, numOr(s.total, d.total))),
+    tests,
+    bestCount: Math.min(tests.length, Math.max(1, numOr(s.bestCount, d.bestCount))),
+    rankBy: s.rankBy === 'raw' ? 'raw' : 'percent',
+    testWeight: Math.max(0, numOr(s.testWeight, d.testWeight)),
+    attendanceWeight: Math.max(0, numOr(s.attendanceWeight, d.attendanceWeight)),
+    attendanceMode: s.attendanceMode === 'proportional' ? 'proportional' : 'slab',
+    attendanceSlabs: Array.isArray(s.attendanceSlabs) && s.attendanceSlabs.length
+      ? s.attendanceSlabs.map((x) => ({ min: Math.min(100, Math.max(0, numOr(x.min, 0))), marks: Math.max(0, numOr(x.marks, 0)) })).sort((a, b) => b.min - a.min)
+      : d.attendanceSlabs,
+    disciplineWeight: Math.max(0, numOr(s.disciplineWeight, d.disciplineWeight)),
+    assignmentMode: s.assignmentMode === 'auto' ? 'auto' : 'manual',
+    assignmentWeight: Math.max(0, numOr(s.assignmentWeight, d.assignmentWeight)),
+  };
+}
+async function getInternalScheme() {
+  const r = await sql`SELECT value FROM settings WHERE key = 'internal_scheme'`;
+  try { return normalizeInternalScheme(JSON.parse(r[0]?.value || 'null')); } catch { return normalizeInternalScheme(null); }
+}
 async function getResults(studentId) {
   return sql`SELECT semester, sgpa, cgpa, remark, ts FROM results WHERE student_id = ${studentId} ORDER BY semester`;
 }
@@ -413,7 +466,7 @@ app.post('/api/login', H(async (req, res) => {
   if (user.twofa) {
     const code = String(Math.floor(100000 + Math.random() * 900000));
     await sql`INSERT INTO otps (username, code, expires_at, attempts) VALUES (${user.username}, ${code}, ${Date.now() + 5 * 60 * 1000}, 0) ON CONFLICT (username) DO UPDATE SET code = EXCLUDED.code, expires_at = EXCLUDED.expires_at, attempts = 0`;
-    const emailed = await sendMail(user.email, 'GLBITM Login OTP', `Your OTP: ${code} (5 min)`);
+    const emailed = await sendMail(user.email, 'GLBIM Login OTP', `Your OTP: ${code} (5 min)`);
     return res.json({ need2fa: true, username: user.username, devCode: emailed ? undefined : code });
   }
   finishLogin(user, ip, res);
@@ -546,14 +599,19 @@ app.post('/api/users', requireAuth, requireRole('admin'), H(async (req, res) => 
 }));
 /* v112: SMART FLEXIBLE IMPORT — teacher ki demand: "4 columns ho ya 5-6-10, sab data apni jagah
    sort ho, kuch bhi reject na ho". Missing username/password/program/branch/semester auto-fill
-   hote hain, aur Excel ki unknown columns `extra` JSON me save ho kar kabhi nahi kho jaati. */
+   hote hain, aur Excel ki unknown columns `extra` JSON me save ho kar kabhi nahi kho jaati.
+   v113: BATCH SPEED FIX — pehle har row me 2-3 DB round-trips lage the (username check SELECT +
+   alag INSERT; Supabase pe ~300-500ms per trip) → 50 students = 1-2 minute "dhere dhere".
+   Ab: usernames EK query me load, collision locally resolve, saare rows chunked multi-row
+   INSERT (50 rows = 1 round-trip) → poora import seconds me. */
 app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res) => {
   const list = Array.isArray(req.body && req.body.students) ? req.body.students : [];
   if (!list.length) return res.status(400).json({ error: 'Koi row nahi mili.' });
   let added = 0, skipped = 0, autoFixed = 0; const errors = [];
   const defaultProgram = Object.keys(PROGRAMS)[0]; /* v112: BCA default */
-  const usedUsernames = new Set();
-  const nameTaken = async (un) => usedUsernames.has(un) || (await sql`SELECT id FROM users WHERE username = ${un}`).length > 0;
+  /* v113: saare existing usernames EK hi query me (users table chhoti hai) */
+  const taken = new Set((await sql`SELECT username FROM users`).map((r) => String(r.username || '').toLowerCase()));
+  const teacherRows = [], studentRows = [];
   for (let i = 0; i < list.length; i++) {
     const s = list[i], row = i + 2;
     const roll = String(s.rollNo || '').trim();
@@ -562,18 +620,20 @@ app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res
     /* username auto-generate: roll no → name → user2 fallback */
     let un = String(s.username || '').trim().toLowerCase();
     if (!un) { un = (roll ? roll.toLowerCase().replace(/[^a-z0-9]/g, '') : '') || name.toLowerCase().replace(/[^a-z]/g, '').slice(0, 12) || `user${i + 1}`; autoFixed++; }
-    let n = 2; while (await nameTaken(un)) { un = `${un}${n++}`; if (n > 40) { errors.push(`Row ${row}: username ban nahi paya (40 try)`); break; } }
-    if (n > 40) continue;
-    usedUsernames.add(un);
+    const base = un; let n = 2;
+    while (taken.has(un) && n <= 40) un = `${base}${n++}`;
+    if (taken.has(un)) { errors.push(`Row ${row}: username ban nahi paya (40 try)`); continue; }
+    taken.add(un);
     /* password auto-generate: username hi default (admin bata dega students ko) */
     let pw = String(s.password || '').trim();
     if (!pw) { pw = un.length >= 4 ? un : `${un}123`; autoFixed++; }
     const role = String(s.role || 'student').trim().toLowerCase() === 'teacher' ? 'teacher' : 'student';
     let extraJson = '{}';
     if (s.extra && typeof s.extra === 'object' && Object.keys(s.extra).length) extraJson = JSON.stringify(s.extra);
+    const hash = hashPassword(pw); /* v113: CPU-only, no DB trip */
     if (role === 'teacher') {
       const program = PROGRAMS[s.program] ? s.program : defaultProgram;
-      await sql`INSERT INTO users (id, role, name, username, password_hash, program, branch, email, subjects, created_at) VALUES (${'T' + Date.now().toString(36).toUpperCase() + i}, 'teacher', ${name}, ${un}, ${hashPassword(pw)}, ${program}, ${String(s.branch || '').trim()}, ${String(s.email || '').trim()}, ${JSON.stringify(parseSubjectList(s.subjects))}, ${nowISO()})`;
+      teacherRows.push({ id: 'T' + Date.now().toString(36).toUpperCase() + i, name, un, hash, program, branch: String(s.branch || '').trim(), semester: null, section: '', roll: '', email: String(s.email || '').trim(), subjects: JSON.stringify(parseSubjectList(s.subjects)), extraJson });
     } else {
       let program = PROGRAMS[s.program] ? s.program : '';
       if (!program) { program = defaultProgram; autoFixed++; }
@@ -582,13 +642,22 @@ app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res
       if (!prog.branches.includes(branch)) { branch = prog.branches[0]; autoFixed++; }
       let sem = Number(s.semester);
       if (!sem || sem < 1 || sem > prog.sems) { sem = Math.min(Math.max(1, Math.floor(sem || 1)), prog.sems); autoFixed++; }
-      await sql`INSERT INTO users (id, role, name, username, password_hash, program, branch, semester, section, roll_no, email, father_name, mother_name, guardian_phone, guardian_email, extra, created_at)
-        VALUES (${'S' + Date.now().toString(36).toUpperCase() + i}, 'student', ${name}, ${un}, ${hashPassword(pw)}, ${program}, ${branch}, ${sem}, ${String(s.section || '').toUpperCase().slice(0, 5)}, ${roll}, ${String(s.email || '').trim()}, ${String(s.fatherName || '').trim()}, ${String(s.motherName || '').trim()}, ${String(s.guardianPhone || '').trim().slice(0, 15)}, ${String(s.guardianEmail || '').trim()}, ${extraJson}, ${nowISO()})`;
+      studentRows.push({ id: 'S' + Date.now().toString(36).toUpperCase() + i, name, un, hash, program, branch, semester: sem, section: String(s.section || '').toUpperCase().slice(0, 5), roll, email: String(s.email || '').trim(), fatherName: String(s.fatherName || '').trim(), motherName: String(s.motherName || '').trim(), guardianPhone: String(s.guardianPhone || '').trim().slice(0, 15), guardianEmail: String(s.guardianEmail || '').trim(), subjects: '[]', extraJson });
     }
     added++;
   }
+  /* v113: chunked multi-row INSERT — 50 rows = 1 DB round-trip */
+  const insertChunked = async (rows) => {
+    for (let i = 0; i < rows.length; i += 50) {
+      const part = rows.slice(i, i + 50);
+      await sql`INSERT INTO users (id, role, name, username, password_hash, program, branch, semester, section, roll_no, email, father_name, mother_name, guardian_phone, guardian_email, extra, subjects, created_at)
+        VALUES ${sql.join(part.map((r) => sql`(${r.id}, ${r.role}, ${r.name}, ${r.un}, ${r.hash}, ${r.program}, ${r.branch}, ${r.semester}, ${r.section}, ${r.roll}, ${r.email}, ${r.fatherName}, ${r.motherName}, ${r.guardianPhone}, ${r.guardianEmail}, ${r.extraJson}, ${r.subjects}, ${nowISO()})`), sql`, `)}`;
+    }
+  };
+  await insertChunked(teacherRows.map((r) => ({ ...r, role: 'teacher' })));
+  await insertChunked(studentRows.map((r) => ({ ...r, role: 'student' })));
   await addAudit('USER_BULK', req.user.username, `${added} added (${skipped} dup, ${errors.length} invalid, ${autoFixed} auto-filled)`);
-  res.json({ ok: true, added, skipped, skippedEmpty: 0, autoFixed, errors: errors.slice(0, 15), message: `${added} import ho gaye${skipped ? ` · ${skipped} duplicate skip` : ''} · ${autoFixed} missing fields auto-fill hue — koi row reject nahi hua ✅` });
+  res.json({ ok: true, added, skipped, skippedEmpty: 0, autoFixed, errors: errors.slice(0, 15), message: `${added} import ho gaye${skipped ? ` · ${skipped} duplicate skip` : ''} · ${autoFixed} missing fields auto-fill hue — koi row reject nahi hua ✅ (batch speed ⚡)` });
 }));
 app.post('/api/admin/promote', requireAuth, requireRole('admin'), H(async (req, res) => {
   const program = String((req.body || {}).program || '');
@@ -833,6 +902,106 @@ app.get('/api/marks/class', requireAuth, requireRole('teacher', 'admin'), H(asyn
   res.json({ items: await sql`SELECT m.student_id, m.score, m.max, m.status, m.ts FROM marks m JOIN users u ON u.id = m.student_id WHERE m.subject = ${String(req.query.subject)} AND m.exam = ${String(req.query.exam)} AND u.program = ${String(req.query.program)} AND u.branch = ${String(req.query.branch || '')} AND u.semester = ${Number(req.query.semester)} AND u.section = ${String(req.query.section || '')}` });
 }));
 
+/* ================= v113: DYNAMIC INTERNAL MARKS ENDPOINTS ================= */
+/* Scheme read — sab roles (teacher sheet + reports use karte hain). ?default=1 = factory scheme (reset ke liye) */
+app.get('/api/internal/scheme', requireAuth, H(async (req, res) => res.json({ scheme: req.query.default === '1' ? normalizeInternalScheme(null) : await getInternalScheme() })));
+/* Scheme save — sirf admin. Weights ka sum = total hona zaroori (college ka 25 rule). */
+app.put('/api/admin/internal-scheme', requireAuth, requireRole('admin'), H(async (req, res) => {
+  const s = normalizeInternalScheme(req.body);
+  const wsum = s.testWeight + s.attendanceWeight + s.disciplineWeight + s.assignmentWeight;
+  if (Math.abs(wsum - s.total) > 0.001) return res.status(400).json({ error: `Components ka total (${wsum}) = Internal total (${s.total}) hona chahiye. Weights adjust karo.` });
+  if (s.attendanceMode === 'slab') {
+    const slabMax = Math.max(0, ...s.attendanceSlabs.map((x) => x.marks));
+    if (slabMax > s.attendanceWeight + 0.001) return res.status(400).json({ error: `Attendance slab ka max (${slabMax}) attendance weight (${s.attendanceWeight}) se zyada nahi ho sakta.` });
+  }
+  await sql`INSERT INTO settings (key, value) VALUES ('internal_scheme', ${JSON.stringify(s)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+  await addAudit('INTERNAL_SCHEME', req.user.username, `total=${s.total} best${s.bestCount}/${s.tests.length} w=${s.testWeight}/${s.attendanceWeight}/${s.disciplineWeight}/${s.assignmentWeight}`);
+  res.json({ ok: true, scheme: s, message: `Internal scheme saved: total ${s.total} (tests ${s.testWeight} + att ${s.attendanceWeight} + disc ${s.disciplineWeight} + asgn ${s.assignmentWeight})` });
+}));
+/* Internal marks sheet data — ek call me: students + saare exam marks + subject/overall attendance + assignment submissions */
+app.get('/api/internal/class', requireAuth, requireRole('teacher', 'admin'), H(async (req, res) => {
+  const program = String(req.query.program || ''), branch = String(req.query.branch || ''), semester = Number(req.query.semester) || 0, section = String(req.query.section || ''), subject = String(req.query.subject || '').trim();
+  if (!program || !semester || !subject) return res.status(400).json({ error: 'Program, semester, subject required.' });
+  const assigned = assignedSubjects(req.user);
+  if (assigned.length && !assigned.includes(subject)) return res.status(403).json({ error: `"${subject}" tumhara nahi hai.` });
+  const conds = [sql`u.role = 'student'`, isActiveUser('u.status'), sql`u.program = ${program}`, sql`u.semester = ${semester}`];
+  if (branch) conds.push(sql`u.branch = ${branch}`);
+  if (section) conds.push(sql`u.section = ${section}`);
+  const students = (await sql`SELECT id, name, roll_no AS "rollNo", father_name AS "fatherName", section FROM users u WHERE ${sql.join(conds, sql` AND `)} ORDER BY name`)
+    .map((u) => ({ ...u, rollNo: u.rollNo || u.username }));
+  const out = { scheme: await getInternalScheme(), students, marksByStudent: {}, attByStudent: {}, asgnByStudent: {}, publishedByStudent: {} };
+  if (!students.length) return res.json(out);
+  const idList = sql.join(students.map((s) => s.id), sql`, `);
+  const mk = await sql`SELECT student_id, exam, score, max, status FROM marks WHERE student_id IN (${idList}) AND subject = ${subject}`;
+  for (const m of mk) {
+    (out.marksByStudent[m.student_id] = out.marksByStudent[m.student_id] || []).push({ exam: m.exam, score: m.score, max: m.max, status: m.status });
+    if (String(m.exam).toLowerCase() === 'internal' && m.status === 'scored') out.publishedByStudent[m.student_id] = m.score;
+  }
+  const holidays = new Set((await sql`SELECT date FROM holidays`).map((h) => h.date));
+  const rows = await sql`SELECT e.student_id, r.subject, r.date, e.status FROM entries e JOIN records r ON r.id = e.record_id WHERE e.student_id IN (${idList})`;
+  for (const r of rows) {
+    if (holidays.has(r.date)) continue;
+    const o = out.attByStudent[r.student_id] || (out.attByStudent[r.student_id] = { total: 0, attended: 0, subjects: {} });
+    const sb = o.subjects[r.subject] || (o.subjects[r.subject] = { total: 0, attended: 0 });
+    o.total += 1; sb.total += 1;
+    if (r.status === 'present' || r.status === 'late') { o.attended += 1; sb.attended += 1; }
+  }
+  const asg = await sql`SELECT s.student_id, COUNT(*)::int AS total, SUM(CASE WHEN s.submitted = 1 THEN 1 ELSE 0 END)::int AS done FROM assignment_subs s JOIN assignments a ON a.id = s.assignment_id WHERE s.student_id IN (${idList}) AND a.subject = ${subject} GROUP BY s.student_id`;
+  for (const a of asg) out.asgnByStudent[a.student_id] = { done: a.done, total: a.total };
+  res.json(out);
+}));
+/* Computed internal publish — exam = 'Internal', max = scheme.total → SPR/student/parent me auto dikhta hai */
+app.post('/api/internal/publish', requireAuth, requireRole('teacher', 'admin'), H(async (req, res) => {
+  const b = req.body || {};
+  const subject = String(b.subject || '').trim();
+  const total = Math.max(1, Number(b.total) || 25);
+  const list = Array.isArray(b.entries) ? b.entries.filter((e) => e && e.studentId && Number.isFinite(Number(e.score))) : [];
+  if (!subject) return res.status(400).json({ error: 'Subject required.' });
+  const assigned = assignedSubjects(req.user);
+  if (assigned.length && !assigned.includes(subject)) return res.status(403).json({ error: `"${subject}" tumhara nahi hai.` });
+  if (!list.length) return res.status(400).json({ error: 'No entries.' });
+  const ay = await getAcademicYear();
+  let n = 0;
+  for (const e of list) {
+    const score = Math.max(0, Math.min(total, Number(e.score)));
+    await sql`DELETE FROM marks WHERE student_id = ${e.studentId} AND subject = ${subject} AND LOWER(exam) = 'internal'`;
+    await sql`INSERT INTO marks (student_id, subject, exam, score, max, status, academic_year, ts) VALUES (${e.studentId}, ${subject}, 'Internal', ${score}, ${total}, 'scored', ${ay}, ${nowISO()})`;
+    n++;
+  }
+  await addAudit('INTERNAL_PUBLISH', req.user.username, `${subject} internal/${total} (${n})`);
+  res.json({ ok: true, message: `${n} students ka Internal (/${total}) publish ho gaya — ab SPR, student aur parent panel me dikhega.` });
+}));
+/* Report builder ka class-data dump — students + marks (saare subjects ya ek) + attendance + assignments */
+app.get('/api/reports/class-data', requireAuth, requireRole('teacher', 'admin'), H(async (req, res) => {
+  const program = String(req.query.program || ''), branch = String(req.query.branch || ''), semester = Number(req.query.semester) || 0, section = String(req.query.section || ''), subject = String(req.query.subject || '').trim();
+  if (!program || !semester) return res.status(400).json({ error: 'Program + semester required.' });
+  const conds = [sql`u.role = 'student'`, isActiveUser('u.status'), sql`u.program = ${program}`, sql`u.semester = ${semester}`];
+  if (branch) conds.push(sql`u.branch = ${branch}`);
+  if (section) conds.push(sql`u.section = ${section}`);
+  const students = await sql`SELECT id, name, roll_no AS "rollNo", father_name AS "fatherName", mother_name AS "motherName", guardian_phone AS "parentPhone", section, username FROM users u WHERE ${sql.join(conds, sql` AND `)} ORDER BY name`;
+  const out = { students, marks: [], att: {}, asgn: {}, threshold: await getThreshold(), scheme: await getInternalScheme(), subjects: [] };
+  if (!students.length) return res.json(out);
+  const idList = sql.join(students.map((s) => s.id), sql`, `);
+  out.marks = subject
+    ? await sql`SELECT student_id, subject, exam, score, max, status FROM marks WHERE student_id IN (${idList}) AND subject = ${subject}`
+    : await sql`SELECT student_id, subject, exam, score, max, status FROM marks WHERE student_id IN (${idList})`;
+  const holidays = new Set((await sql`SELECT date FROM holidays`).map((h) => h.date));
+  const rows = await sql`SELECT e.student_id, r.subject, r.date, e.status FROM entries e JOIN records r ON r.id = e.record_id WHERE e.student_id IN (${idList})`;
+  for (const r of rows) {
+    if (holidays.has(r.date)) continue;
+    const o = out.att[r.student_id] || (out.att[r.student_id] = { total: 0, attended: 0, subjects: {} });
+    const sb = o.subjects[r.subject] || (o.subjects[r.subject] = { total: 0, attended: 0 });
+    o.total += 1; sb.total += 1;
+    if (r.status === 'present' || r.status === 'late') { o.attended += 1; sb.attended += 1; }
+  }
+  const asg = subject
+    ? await sql`SELECT s.student_id, a.subject, COUNT(*)::int AS total, SUM(CASE WHEN s.submitted = 1 THEN 1 ELSE 0 END)::int AS done FROM assignment_subs s JOIN assignments a ON a.id = s.assignment_id WHERE s.student_id IN (${idList}) AND a.subject = ${subject} GROUP BY s.student_id, a.subject`
+    : await sql`SELECT s.student_id, a.subject, COUNT(*)::int AS total, SUM(CASE WHEN s.submitted = 1 THEN 1 ELSE 0 END)::int AS done FROM assignment_subs s JOIN assignments a ON a.id = s.assignment_id WHERE s.student_id IN (${idList}) GROUP BY s.student_id, a.subject`;
+  for (const a of asg) { (out.asgn[a.student_id] = out.asgn[a.student_id] || {})[a.subject] = { done: a.done, total: a.total }; }
+  out.subjects = [...new Set(out.marks.map((m) => m.subject))].sort();
+  res.json(out);
+}));
+
 /* ================= ROTATING QR SELF-MARK ================= */
 app.post('/api/selfmark/open', requireAuth, requireRole('teacher'), H(async (req, res) => {
   const { program, branch, semester, section, subject, date, useGeo } = req.body || {};
@@ -1061,7 +1230,7 @@ app.post('/api/reports/email-defaulters', requireAuth, requireRole('admin'), H(a
     if (st.percentage < th) {
       const row = (await sql`SELECT email FROM users WHERE id = ${st.id}`)[0];
       if (!row || !row.email) { skipped++; continue; }
-      (await sendMail(row.email, '⚠️ Low Attendance — GLBITM', `Attendance: ${st.percentage}% (min ${th}%)`)) ? sent++ : skipped++;
+      (await sendMail(row.email, '⚠️ Low Attendance — GLBIM', `Attendance: ${st.percentage}% (min ${th}%)`)) ? sent++ : skipped++;
     }
   }
   await addAudit('MAIL_DEFAULTERS', req.user.username, `${sent} sent`);
@@ -1153,7 +1322,7 @@ app.get('/verify/:id', H(async (req, res) => {
   <p>has attendance of <strong style="font-size:1.6em;color:#1d4ed8">${c.pct}%</strong></p>
   <p>(${c.present} present · ${c.late} late · ${c.absent} absent of ${c.total})</p>
   <small>Issued ${String(c.created_at).slice(0, 10)} · ID: <strong>${c.id}</strong></small><br/>
-  <span class="valid">✔ VERIFIED — GLBITM Attendance System</span></div></body></html>`);
+  <span class="valid">✔ VERIFIED — GLBIM Attendance System</span></div></body></html>`);
 }));
 
 /* ================= RFID HOOK ================= */
@@ -1688,7 +1857,7 @@ app.use((err, req, res, next) => {
   function startServer(port, tries = 10) {
     const server = app.listen(port, () => {
       console.log('──────────────────────────────────────────────');
-      console.log('  🎓 GLBITM Attendance v9.3 — Production Edition');
+      console.log('  🎓 GLBIM Attendance v9.3 — Production Edition');
       console.log(`  ➜  http://localhost:${port}`);
       console.log('  💾 DB: PERSISTENT (cloud) · 👑 Role promote/demote active');
       console.log('──────────────────────────────────────────────');

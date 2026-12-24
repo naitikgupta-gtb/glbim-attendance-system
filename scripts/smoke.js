@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* ============================================================
-   GLBITM Attendance — post-deploy smoke test (zero dependencies)
+   GLBIM Attendance — post-deploy smoke test (zero dependencies)
    Usage:
      node scripts/smoke.js https://your-app.onrender.com
      node scripts/smoke.js http://localhost:3000 admin admin123

@@ -9,8 +9,8 @@ const ROOT = path.join(__dirname, '..', 'public');
 const PORT = process.env.MOCK_PORT || 8901;
 
 const USERS = {
-  admin: { id: 'u1', name: 'Naitik Gupta', username: 'admin', role: 'admin', email: 'admin@glbitm.ac.in' },
-  teacher: { id: 't1', name: 'Dr. Meera Kapoor', username: 'm.kapoor', role: 'teacher', branch: 'General', email: 'm.kapoor@glbitm.ac.in' },
+  admin: { id: 'u1', name: 'Naitik Gupta', username: 'admin', role: 'admin', email: 'admin@glbim.ac.in' },
+  teacher: { id: 't1', name: 'Dr. Meera Kapoor', username: 'm.kapoor', role: 'teacher', branch: 'General', email: 'm.kapoor@glbim.ac.in' },
   student: { id: 's1', name: 'Aarav Sharma', username: 'aarav.sh', role: 'student', program: 'BCA', branch: 'General', semester: 3, section: 'A', rollNo: '2214401' },
   /* v111: parent portal preview user */
   parent: { id: 'p1', name: 'Parent of Aarav Sharma', username: 'parent.aarav', role: 'parent', email: 'rajesh.sharma@gmail.com' },
@@ -168,6 +168,36 @@ const server = http.createServer((req, res) => {
       }
       if (p === '/api/marks/class') return send({ items: STUDENTS.slice(0, 4).map((s, i) => ({ student_id: s.id, score: 22 - i, max: 25, status: 'scored' })) });
       if (p === '/api/marks/bulk' || p === '/api/marks/save') return send({ ok: true, message: 'Marks saved.' });
+      /* ---- v113: internal marks + report builder stubs ---- */
+      if (p === '/api/internal/scheme') return send({ scheme: (u.searchParams.get('default') === '1'
+        ? { total: 25, tests: [{ label: 'ST-1', max: 50 }, { label: 'ST-2', max: 50 }, { label: 'PUT', max: 75 }], bestCount: 2, rankBy: 'percent', testWeight: 10, attendanceWeight: 5, attendanceMode: 'slab', attendanceSlabs: [{ min: 95, marks: 5 }, { min: 90, marks: 4 }, { min: 85, marks: 3 }, { min: 80, marks: 2 }, { min: 75, marks: 1 }, { min: 0, marks: 0 }], disciplineWeight: 5, assignmentMode: 'manual', assignmentWeight: 5 }
+        : { total: 25, tests: [{ label: 'ST-1', max: 50 }, { label: 'ST-2', max: 50 }, { label: 'PUT', max: 75 }], bestCount: 2, rankBy: 'percent', testWeight: 10, attendanceWeight: 5, attendanceMode: 'slab', attendanceSlabs: [{ min: 95, marks: 5 }, { min: 90, marks: 4 }, { min: 85, marks: 3 }, { min: 80, marks: 2 }, { min: 75, marks: 1 }, { min: 0, marks: 0 }], disciplineWeight: 5, assignmentMode: 'manual', assignmentWeight: 5 }) });
+      if (p === '/api/admin/internal-scheme') return send({ ok: true, scheme: { total: 25, tests: [{ label: 'ST-1', max: 50 }, { label: 'ST-2', max: 50 }, { label: 'PUT', max: 75 }], bestCount: 2, rankBy: 'percent', testWeight: 10, attendanceWeight: 5, attendanceMode: 'slab', attendanceSlabs: [{ min: 95, marks: 5 }, { min: 90, marks: 4 }, { min: 85, marks: 3 }, { min: 80, marks: 2 }, { min: 75, marks: 1 }, { min: 0, marks: 0 }], disciplineWeight: 5, assignmentMode: 'manual', assignmentWeight: 5 }, message: 'Internal scheme saved: total 25 (tests 10 + att 5 + disc 5 + asgn 5)' });
+      if (p === '/api/internal/publish') return send({ ok: true, message: '4 students ka Internal (/25) publish ho gaya — ab SPR, student aur parent panel me dikhega.' });
+      if (p === '/api/users/bulk') return send({ ok: true, added: (data.students || []).length, skipped: 0, skippedEmpty: 0, autoFixed: 2, errors: [], message: `${(data.students || []).length} import ho gaye · 2 missing fields auto-fill hue — koi row reject nahi hua ✅ (batch speed ⚡)` });
+      if (p === '/api/internal/class' || p === '/api/reports/class-data') {
+        const isSheet = p === '/api/internal/class';
+        const sc = { total: 25, tests: [{ label: 'ST-1', max: 50 }, { label: 'ST-2', max: 50 }, { label: 'PUT', max: 75 }], bestCount: 2, rankBy: 'percent', testWeight: 10, attendanceWeight: 5, attendanceMode: 'slab', attendanceSlabs: [{ min: 95, marks: 5 }, { min: 90, marks: 4 }, { min: 85, marks: 3 }, { min: 80, marks: 2 }, { min: 75, marks: 1 }, { min: 0, marks: 0 }], disciplineWeight: 5, assignmentMode: 'manual', assignmentWeight: 5 };
+        const base = STUDENTS.filter((s) => s.program === 'BCA');
+        const marksDB = {
+          s1: [{ exam: 'ST-1', score: 41, max: 50, status: 'scored' }, { exam: 'ST-2', score: 45, max: 50, status: 'scored' }, { exam: 'PUT', score: 58, max: 75, status: 'scored' }, { exam: 'Discipline', score: 4, max: 5, status: 'scored' }],
+          s2: [{ exam: 'ST-1', score: 33, max: 50, status: 'scored' }, { exam: 'ST-2', score: 38, max: 50, status: 'scored' }, { exam: 'PUT', score: 0, max: 75, status: 'absent' }],
+          s3: [{ exam: 'ST-1', score: 28, max: 50, status: 'scored' }, { exam: 'ST-2', score: 24, max: 50, status: 'scored' }, { exam: 'PUT', score: 41, max: 75, status: 'scored' }, { exam: 'Assignment', score: 3, max: 5, status: 'scored' }],
+          s4: [{ exam: 'ST-1', score: 47, max: 50, status: 'scored' }, { exam: 'ST-2', score: 44, max: 50, status: 'scored' }, { exam: 'PUT', score: 66, max: 75, status: 'scored' }, { exam: 'Internal', score: 23, max: 25, status: 'scored' }],
+        };
+        const attDB = { s1: { total: 20, attended: 19 }, s2: { total: 20, attended: 17 }, s3: { total: 20, attended: 14 }, s4: { total: 20, attended: 20 } };
+        const mkByStudent = {}; const published = {};
+        for (const s of base) { mkByStudent[s.id] = marksDB[s.id] || []; const ip = (marksDB[s.id] || []).find((m) => m.exam === 'Internal'); if (ip) published[s.id] = ip.score; }
+        const attByStudent = {}; for (const s of base) attByStudent[s.id] = { total: attDB[s.id].total, attended: attDB[s.id].attended, subjects: { DBMS: { total: attDB[s.id].total, attended: attDB[s.id].attended } } };
+        if (isSheet) return send({ scheme: sc, students: base.map((s) => ({ id: s.id, name: s.name, rollNo: s.rollNo, fatherName: 'Sh. ' + s.name.split(' ')[0] + ' Kumar', section: 'A' })), marksByStudent: mkByStudent, attByStudent, asgnByStudent: { s1: { done: 4, total: 4 }, s2: { done: 2, total: 4 }, s3: { done: 3, total: 4 }, s4: { done: 4, total: 4 } }, publishedByStudent: published });
+        return send({
+          students: base.map((s) => ({ id: s.id, name: s.name, rollNo: s.rollNo, fatherName: 'Sh. ' + s.name.split(' ')[0] + ' Kumar', motherName: 'Smt. ' + s.name.split(' ')[0] + ' Devi', parentPhone: '98765' + (43210 + Number(s.rollNo.slice(-1))), section: 'A', username: s.username })),
+          marks: base.flatMap((s) => (marksDB[s.id] || []).map((m) => ({ student_id: s.id, subject: 'DBMS', exam: m.exam, score: m.score, max: m.max, status: m.status }))),
+          att: Object.fromEntries(base.map((s) => [s.id, { total: attDB[s.id].total, attended: attDB[s.id].attended, subjects: { DBMS: { total: attDB[s.id].total, attended: attDB[s.id].attended }, 'Data Structures': { total: 18, attended: attDB[s.id].attended - 1 } } }])),
+          asgn: Object.fromEntries(base.map((s) => [s.id, { DBMS: { done: 3, total: 4 }, 'Data Structures': { done: 2, total: 3 } }])),
+          threshold: 75, scheme: sc, subjects: ['DBMS'],
+        });
+      }
       if (p === '/api/assignments') return send({ items: [
         { id: 'a1', subject: 'DBMS', title: 'Unit-2 Worksheet', unit: 'Unit 2', dueDate: '2026-11-15', teacherName: 'Dr. Meera Kapoor', done: 4, strength: 6, kind: 'assignment' },
         { id: 'a2', subject: 'Data Structures', title: 'Linked List Lab', unit: 'Unit 3', dueDate: '2026-11-20', teacherName: 'Dr. Meera Kapoor', done: 6, strength: 6, kind: 'assignment' },
