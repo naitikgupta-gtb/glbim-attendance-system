@@ -633,7 +633,10 @@ app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res
     const hash = hashPassword(pw); /* v113: CPU-only, no DB trip */
     if (role === 'teacher') {
       const program = PROGRAMS[s.program] ? s.program : defaultProgram;
-      teacherRows.push({ id: 'T' + Date.now().toString(36).toUpperCase() + i, name, un, hash, program, branch: String(s.branch || '').trim(), semester: null, section: '', roll: '', email: String(s.email || '').trim(), subjects: JSON.stringify(parseSubjectList(s.subjects)), extraJson });
+      /* v114 FIX: teacherRows me fatherName/motherName/guardianPhone/guardianEmail missing the
+         → INSERT UNDEFINED_VALUE throw karta tha → teacher import 500 "Server error — logs dekho".
+         Student import theek tha kyunki student rows me ye fields the. */
+      teacherRows.push({ id: 'T' + Date.now().toString(36).toUpperCase() + i, name, un, hash, program, branch: String(s.branch || '').trim(), semester: null, section: '', roll: '', email: String(s.email || '').trim(), fatherName: String(s.fatherName || '').trim(), motherName: String(s.motherName || '').trim(), guardianPhone: String(s.guardianPhone || '').trim().slice(0, 15), guardianEmail: String(s.guardianEmail || '').trim(), subjects: JSON.stringify(parseSubjectList(s.subjects)), extraJson });
     } else {
       let program = PROGRAMS[s.program] ? s.program : '';
       if (!program) { program = defaultProgram; autoFixed++; }
@@ -646,12 +649,14 @@ app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res
     }
     added++;
   }
-  /* v113: chunked multi-row INSERT — 50 rows = 1 DB round-trip */
+  /* v113: chunked multi-row INSERT — 50 rows = 1 DB round-trip
+     v114 FIX: har value pe `?? default` — koi bhi field undefined rahi to poora import
+     500 nahi dega, khali string save hogi (postgres-js UNDEFINED_VALUE guard). */
   const insertChunked = async (rows) => {
     for (let i = 0; i < rows.length; i += 50) {
       const part = rows.slice(i, i + 50);
       await sql`INSERT INTO users (id, role, name, username, password_hash, program, branch, semester, section, roll_no, email, father_name, mother_name, guardian_phone, guardian_email, extra, subjects, created_at)
-        VALUES ${sql.join(part.map((r) => sql`(${r.id}, ${r.role}, ${r.name}, ${r.un}, ${r.hash}, ${r.program}, ${r.branch}, ${r.semester}, ${r.section}, ${r.roll}, ${r.email}, ${r.fatherName}, ${r.motherName}, ${r.guardianPhone}, ${r.guardianEmail}, ${r.extraJson}, ${r.subjects}, ${nowISO()})`), sql`, `)}`;
+        VALUES ${sql.join(part.map((r) => sql`(${r.id}, ${r.role}, ${r.name}, ${r.un}, ${r.hash}, ${r.program}, ${r.branch}, ${r.semester ?? null}, ${r.section ?? ''}, ${r.roll ?? ''}, ${r.email ?? ''}, ${r.fatherName ?? ''}, ${r.motherName ?? ''}, ${r.guardianPhone ?? ''}, ${r.guardianEmail ?? ''}, ${r.extraJson ?? '{}'}, ${r.subjects ?? '[]'}, ${nowISO()})`), sql`, `)}`;
     }
   };
   await insertChunked(teacherRows.map((r) => ({ ...r, role: 'teacher' })));
