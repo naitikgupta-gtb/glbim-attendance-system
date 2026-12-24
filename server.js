@@ -593,9 +593,24 @@ app.post('/api/users', requireAuth, requireRole('admin'), H(async (req, res) => 
     const s = Number(semester);
     if (!s || s < 1 || s > PROGRAMS[program].sems) return res.status(400).json({ error: `Semester 1–${PROGRAMS[program].sems}.` });
   }
-  await sql`INSERT INTO users (id, role, name, username, password_hash, program, branch, semester, section, roll_no, email, subjects, card_id, created_at) VALUES (${id}, ${role}, ${String(name).trim()}, ${un}, ${hashPassword(password)}, ${program}, ${role === 'student' ? branch : String(branch || '').trim()}, ${role === 'student' ? Number(semester) : null}, ${String(section || '').trim().toUpperCase()}, ${role === 'student' ? String(rollNo || '').trim() : ''}, ${String(email || '').trim()}, ${JSON.stringify(role === 'teacher' ? parseSubjectList(req.body.subjects) : [])}, ${String(req.body.cardId || '').trim().toUpperCase()}, ${nowISO()})`;
-  await addAudit('USER_ADD', req.user.username, `${role} "${un}" (${program})`);
-  res.status(201).json({ user: publicUser((await sql`SELECT * FROM users WHERE id = ${id}`)[0]) });
+  const gPhone = String(req.body.guardianPhone || '').trim().slice(0, 15), gEmail = String(req.body.guardianEmail || '').trim();
+  await sql`INSERT INTO users (id, role, name, username, password_hash, program, branch, semester, section, roll_no, email, father_name, mother_name, guardian_phone, guardian_email, subjects, card_id, created_at) VALUES (${id}, ${role}, ${String(name).trim()}, ${un}, ${hashPassword(password)}, ${program}, ${role === 'student' ? branch : String(branch || '').trim()}, ${role === 'student' ? Number(semester) : null}, ${String(section || '').trim().toUpperCase()}, ${role === 'student' ? String(rollNo || '').trim() : ''}, ${String(email || '').trim()}, ${String(req.body.fatherName || '').trim()}, ${String(req.body.motherName || '').trim()}, ${role === 'student' ? gPhone : ''}, ${role === 'student' ? gEmail : ''}, ${JSON.stringify(role === 'teacher' ? parseSubjectList(req.body.subjects) : [])}, ${String(req.body.cardId || '').trim().toUpperCase()}, ${nowISO()})`;
+  /* v115: manual student entry me bhi parent AUTO — phone/email dala to parent account turant ban gaya */
+  let parentAccount = null;
+  if (role === 'student' && (gPhone || gEmail || String(req.body.parentUsername || '').trim())) {
+    let pun = String(req.body.parentUsername || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '') || ('p' + (String(rollNo || '').trim() || un).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12));
+    if (!/^[a-z0-9]/.test(pun)) pun = 'p' + pun;
+    const base = pun; let n = 2;
+    while ((await sql`SELECT id FROM users WHERE username = ${pun}`).length && n <= 40) pun = `${base}${n++}`;
+    if (!(await sql`SELECT id FROM users WHERE username = ${pun}`).length) {
+      const ppw = String(req.body.parentPassword || '').trim() || pun;
+      const pid = 'P' + Date.now().toString(36).toUpperCase();
+      await sql`INSERT INTO users (id, role, name, username, password_hash, email, parent_of, created_at) VALUES (${pid}, 'parent', ${'Parent of ' + String(name).trim()}, ${pun}, ${hashPassword(ppw)}, ${gEmail}, ${id}, ${nowISO()})`;
+      parentAccount = { username: pun, password: ppw };
+    }
+  }
+  await addAudit('USER_ADD', req.user.username, `${role} "${un}" (${program})${parentAccount ? ' + parent ' + parentAccount.username : ''}`);
+  res.status(201).json({ user: publicUser((await sql`SELECT * FROM users WHERE id = ${id}`)[0]), parentAccount });
 }));
 /* v112: SMART FLEXIBLE IMPORT — teacher ki demand: "4 columns ho ya 5-6-10, sab data apni jagah
    sort ho, kuch bhi reject na ho". Missing username/password/program/branch/semester auto-fill
@@ -607,7 +622,7 @@ app.post('/api/users', requireAuth, requireRole('admin'), H(async (req, res) => 
 app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res) => {
   const list = Array.isArray(req.body && req.body.students) ? req.body.students : [];
   if (!list.length) return res.status(400).json({ error: 'Koi row nahi mili.' });
-  let added = 0, skipped = 0, autoFixed = 0; const errors = [];
+  let added = 0, skipped = 0, autoFixed = 0; const errors = []; const parentQueue = [];
   const defaultProgram = Object.keys(PROGRAMS)[0]; /* v112: BCA default */
   /* v113: saare existing usernames EK hi query me (users table chhoti hai) */
   const taken = new Set((await sql`SELECT username FROM users`).map((r) => String(r.username || '').toLowerCase()));
@@ -645,7 +660,14 @@ app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res
       if (!prog.branches.includes(branch)) { branch = prog.branches[0]; autoFixed++; }
       let sem = Number(s.semester);
       if (!sem || sem < 1 || sem > prog.sems) { sem = Math.min(Math.max(1, Math.floor(sem || 1)), prog.sems); autoFixed++; }
-      studentRows.push({ id: 'S' + Date.now().toString(36).toUpperCase() + i, name, un, hash, program, branch, semester: sem, section: String(s.section || '').toUpperCase().slice(0, 5), roll, email: String(s.email || '').trim(), fatherName: String(s.fatherName || '').trim(), motherName: String(s.motherName || '').trim(), guardianPhone: String(s.guardianPhone || '').trim().slice(0, 15), guardianEmail: String(s.guardianEmail || '').trim(), subjects: '[]', extraJson });
+      const sid = 'S' + Date.now().toString(36).toUpperCase() + i;
+      studentRows.push({ id: sid, name, un, hash, program, branch, semester: sem, section: String(s.section || '').toUpperCase().slice(0, 5), roll, email: String(s.email || '').trim(), fatherName: String(s.fatherName || '').trim(), motherName: String(s.motherName || '').trim(), guardianPhone: String(s.guardianPhone || '').trim().slice(0, 15), guardianEmail: String(s.guardianEmail || '').trim(), subjects: '[]', extraJson });
+      /* v115: PARENT AUTO-PROVISION — admin ki demand: "alag se parent ek-ek karke set nahi karna".
+         Student import me hi Parent Phone/Email/Username columns se parent account AUTO-CREATE +
+         bind ho jata hai. Username auto: p_<roll/username>, password = username (admin share karega). */
+      const gp = String(s.guardianPhone || '').trim().slice(0, 15), ge = String(s.guardianEmail || '').trim();
+      const pu = String(s.parentUsername || '').trim().toLowerCase();
+      if (gp || ge || pu) parentQueue.push({ studentId: sid, ward: name, phone: gp, email: ge, wantUser: pu, wantPw: String(s.parentPassword || '').trim() });
     }
     added++;
   }
@@ -661,8 +683,27 @@ app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res
   };
   await insertChunked(teacherRows.map((r) => ({ ...r, role: 'teacher' })));
   await insertChunked(studentRows.map((r) => ({ ...r, role: 'student' })));
-  await addAudit('USER_BULK', req.user.username, `${added} added (${skipped} dup, ${errors.length} invalid, ${autoFixed} auto-filled)`);
-  res.json({ ok: true, added, skipped, skippedEmpty: 0, autoFixed, errors: errors.slice(0, 15), message: `${added} import ho gaye${skipped ? ` · ${skipped} duplicate skip` : ''} · ${autoFixed} missing fields auto-fill hue — koi row reject nahi hua ✅ (batch speed ⚡)` });
+  /* v115: parent accounts chunked insert — student ke theek baad, same bulk call me */
+  let parentsCreated = 0; const parentCreds = [];
+  const parentRows = [];
+  for (const pq of parentQueue) {
+    let pun = (pq.wantUser || '').replace(/[^a-z0-9._-]/g, '') || ('p' + String(pq.ward || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10));
+    if (!/^[a-z0-9]/.test(pun)) pun = 'p' + pun;
+    const base = pun; let n = 2;
+    while (taken.has(pun) && n <= 40) pun = `${base}${n++}`;
+    if (taken.has(pun)) { errors.push(`Parent (${pq.ward}): username ban nahi paya — skip`); continue; }
+    taken.add(pun);
+    const ppw = pq.wantPw || pun;
+    parentRows.push({ id: 'P' + Date.now().toString(36).toUpperCase() + parentsCreated, name: 'Parent of ' + pq.ward, un: pun, hash: hashPassword(ppw), email: pq.email, ward: pq.ward, parentOf: pq.studentId, pw: ppw });
+    parentsCreated++; parentCreds.push({ username: pun, password: ppw, ward: pq.ward });
+  }
+  for (let i = 0; i < parentRows.length; i += 50) {
+    const part = parentRows.slice(i, i + 50);
+    await sql`INSERT INTO users (id, role, name, username, password_hash, email, parent_of, created_at)
+      VALUES ${sql.join(part.map((r) => sql`(${r.id}, 'parent', ${r.name}, ${r.un}, ${r.hash}, ${r.email ?? ''}, ${r.parentOf}, ${nowISO()})`), sql`, `)}`;
+  }
+  await addAudit('USER_BULK', req.user.username, `${added} added (${skipped} dup, ${errors.length} invalid, ${autoFixed} auto-filled, ${parentsCreated} parents)`);
+  res.json({ ok: true, added, skipped, skippedEmpty: 0, autoFixed, parentsCreated, parentCreds: parentCreds.slice(0, 200), errors: errors.slice(0, 15), message: `${added} import ho gaye${parentsCreated ? ` · ${parentsCreated} parent accounts bhi auto-create ✅` : ''}${skipped ? ` · ${skipped} duplicate skip` : ''} · ${autoFixed} missing fields auto-fill hue — koi row reject nahi hua ✅ (batch speed ⚡)` });
 }));
 app.post('/api/admin/promote', requireAuth, requireRole('admin'), H(async (req, res) => {
   const program = String((req.body || {}).program || '');

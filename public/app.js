@@ -726,10 +726,19 @@ admin: {
               <label class="f"><span>Roll number</span><input class="input" id="stRoll" placeholder="e.g. 230101001" /><small class="hint">Blank chhoda to auto-generate hoga</small></label>
               <label class="f"><span>Email (alerts)</span><input class="input" id="stEmail" type="email" placeholder="student@glbim.ac.in" /><small class="hint">Is par attendance alerts jayenge</small></label>
               <label class="f"><span>RFID card ID</span><input class="input" id="stCard" placeholder="Optional" /><small class="hint">Gate scanning ke liye</small></label>
+              <label class="f"><span>Father's name</span><input class="input" id="stFather" placeholder="e.g. Suresh Sharma" /><small class="hint">Reports me dikhega</small></label>
+              <label class="f"><span>Mother's name</span><input class="input" id="stMother" placeholder="e.g. Kavita Sharma" /><small class="hint">Reports me dikhega</small></label>
             </div>
           </div>
           <div class="entry-sec">
-            <div class="entry-sec-head"><span class="sec-no">2</span><div><b>Academic details</b><small>Class aur batch — timetable isse link hota hai</small></div></div>
+            <div class="entry-sec-head"><span class="sec-no">2</span><div><b>Parent contact</b><small>Phone/email dala to parent account AUTO ban jayega — alag se banana nahi padega</small></div></div>
+            <div class="entry-grid">
+              <label class="f"><span>Parent phone (WhatsApp)</span><input class="input" id="stParentPhone" inputmode="tel" placeholder="e.g. 9876543210" /><small class="hint">Isi number pe absent notification jayega</small></label>
+              <label class="f"><span>Parent email</span><input class="input" id="stParentEmail" type="email" placeholder="parent@gmail.com" /><small class="hint">Report emails isi par jayenge</small></label>
+            </div>
+          </div>
+          <div class="entry-sec">
+            <div class="entry-sec-head"><span class="sec-no">3</span><div><b>Academic details</b><small>Class aur batch — timetable isse link hota hai</small></div></div>
             <div class="entry-grid">
               <label class="f"><span>Program</span><select class="input" id="stProgram">${Object.keys(PROGRAMS).map((p)=>`<option>${p}</option>`).join('')}</select></label>
               <label class="f"><span>Branch</span><select class="input" id="stBranch"></select></label>
@@ -739,7 +748,7 @@ admin: {
             </div>
           </div>
           <div class="entry-sec">
-            <div class="entry-sec-head"><span class="sec-no">3</span><div><b>Login account</b><small>Student portal ke liye credentials</small></div></div>
+            <div class="entry-sec-head"><span class="sec-no">4</span><div><b>Login account</b><small>Student portal ke liye credentials</small></div></div>
             <div class="entry-grid">
               <label class="f"><span>Username <em>*</em></span><input class="input" id="stUsername" placeholder="e.g. aarav.sharma" required /><small class="hint">Login me yahi use hoga</small></label>
               <label class="f"><span>Password <em>*</em></span><div class="password-wrap"><input class="input" id="stPassword" type="password" placeholder="••••••••" required autocomplete="new-password" /><button type="button" class="pw-toggle" data-target="stPassword">👁</button></div><small class="hint">Min 6 characters recommended</small></label>
@@ -774,7 +783,7 @@ admin: {
           <thead><tr><th>Roll</th><th>Name</th><th>Username</th><th>Class</th><th>Sem/Sec</th><th></th></tr></thead>
           <tbody id="studentsBody"></tbody></table></div></div>
       <div class="card"><div class="card-head"><h2>Parent Accounts</h2><span class="badge-soft">👨‍👩‍👧 Read-only watchers</span></div>
-        <p class="muted small" style="margin-bottom:6px;">Parent apne bache ka attendance, marks, assignments, timetable aur leaves dekh sakta hai — kuch change nahi kar sakta. Naya account: students table me 👨‍👩‍👧 button.</p>
+        <p class="muted small" style="margin-bottom:6px;">Parent apne bache ka attendance, marks, assignments, timetable aur leaves dekh sakta hai. <strong>Alag se banane ki zaroorat nahi</strong> — student entry/import me Parent Phone/Email daalo, account AUTO ban jata hai (username = password, import ke baad list milti hai). 👨‍👩‍👧 button sirf fallback hai.</p>
         <div class="table-wrap"><table>
           <thead><tr><th>Parent</th><th>Username</th><th>Ward (Student)</th><th></th></tr></thead>
           <tbody id="parentsBody"></tbody></table></div></div>`,
@@ -1582,12 +1591,17 @@ async function demoteAdmin(id) {
 let studentCache = [], teacherCache = [];
 async function addStudent(e) {
   e.preventDefault();
-  await api('/api/users', { method:'POST', body: JSON.stringify({
+  /* v115: parent phone/email bhi — dalte hi parent account auto-create + bind ho jata hai */
+  const r = await api('/api/users', { method:'POST', body: JSON.stringify({
     role:'student', name: $('#stName').value.trim(), rollNo: $('#stRoll').value.trim(),
     program: $('#stProgram').value, branch: $('#stBranch').value, semester: $('#stSem').value,
     section: $('#stSec').value, email: $('#stEmail').value.trim(), cardId: $('#stCard').value.trim(), batch: $('#stBatch').value.trim(),
+    fatherName: $('#stFather').value.trim(), motherName: $('#stMother').value.trim(),
+    guardianPhone: $('#stParentPhone').value.trim(), guardianEmail: $('#stParentEmail').value.trim(),
     username: $('#stUsername').value.trim(), password: $('#stPassword').value }) });
-  toast('Student added ✅'); e.target.reset(); refresh();
+  if (r.parentAccount) toast(`Student added ✅ · Parent account bhi: ${r.parentAccount.username} / ${r.parentAccount.password}`);
+  else toast('Student added ✅');
+  e.target.reset(); refresh();
 }
 async function addTeacher(e) {
   e.preventDefault();
@@ -1615,10 +1629,13 @@ const IMPORT_MAP = {
   batch: 'batch',
   username: 'username', userid: 'username', loginid: 'username', user: 'username',
   password: 'password', pass: 'password', pwd: 'password',
+  /* v115: parent auto-provision columns — student import me hi parent account ban jata hai */
+  parentusername: 'parentUsername', parentid: 'parentUsername', parentlogin: 'parentUsername', parentuser: 'parentUsername', parentloginid: 'parentUsername',
+  parentpassword: 'parentPassword', parentpass: 'parentPassword', parentpwd: 'parentPassword',
   role: 'role', usertype: 'role',
   subjects: 'subjects', subject: 'subjects', subjectstaught: 'subjects',
 };
-const IMPORT_LABELS = { rollNo: 'Admission/Roll No', name: 'Name', fatherName: "Father's Name", motherName: "Mother's Name", guardianPhone: 'Parent Phone', guardianEmail: 'Parent Email', email: 'Email', program: 'Program', branch: 'Branch', semester: 'Semester', section: 'Section', batch: 'Batch', username: 'Username', password: 'Password', role: 'Role', subjects: 'Subjects' };
+const IMPORT_LABELS = { rollNo: 'Admission/Roll No', name: 'Name', fatherName: "Father's Name", motherName: "Mother's Name", guardianPhone: 'Parent Phone', guardianEmail: 'Parent Email', email: 'Email', program: 'Program', branch: 'Branch', semester: 'Semester', section: 'Section', batch: 'Batch', username: 'Username', password: 'Password', role: 'Role', subjects: 'Subjects', parentUsername: 'Parent Username', parentPassword: 'Parent Password' };
 function mapImportRows(raw) {
   const matched = new Map(); const extras = new Set();
   const rows = raw.map((o) => {
@@ -1647,8 +1664,12 @@ async function bulkImportStudents() {
   const msg = `${students.length} rows import (${students.length - tCount} students${tCount ? ` + ${tCount} teachers` : ''})\n\nAuto-matched columns: ${m.matched.join(', ') || 'koi nahi'}${m.extras.length ? `\nExtra columns (ye bhi sab save hongi): ${m.extras.join(', ')}` : ''}\n\nMissing username/password/semester/branch auto-generate ho jayenge — kuch bhi reject nahi hoga. Continue?`;
   if (!confirm(msg)) return;
   const res = await api('/api/users/bulk', { method:'POST', body: JSON.stringify({ students }) });
+  /* v115: parent credentials table — import ke baad seedha copy/share karne ke liye */
+  const creds = (res.parentCreds || []).map((c) => `<tr><td>${esc(c.ward)}</td><td><code>${esc(c.username)}</code></td><td><code>${esc(c.password)}</code></td></tr>`).join('');
   $('#bulkResult').innerHTML = `<strong>${esc(res.message)}</strong>` +
     (res.autoFixed ? `<br/>⚡ ${res.autoFixed} missing fields auto-fill hue` : '') +
+    (res.parentsCreated ? `<br/>👨‍👩‍👧 ${res.parentsCreated} parent accounts auto-ban gaye (username = password, niche list hai):` +
+      `<div class="table-wrap" style="margin-top:8px;max-height:260px;overflow-y:auto;"><table><thead><tr><th>Student</th><th>Parent Username</th><th>Password</th></tr></thead><tbody>${creds}</tbody></table></div>` : '') +
     (res.errors.length ? `<br/>Errors:<br/>${res.errors.map(esc).join('<br/>')}` : '');
   toast(res.message, res.added ? 'success' : 'error');
   loadAdminStudents();
@@ -1699,8 +1720,12 @@ function downloadStudentTemplate() {
     ['  Semester / Sem → Semester (1-6)'],
     ['  Class / Section / Sec → Section (A, B, C…)'],
     ['  Username / Login ID  |  Password / Pass  |  Role (student/teacher)'],
+    ['  Parent Username / Parent ID (optional)  |  Parent Password (optional)'],
     [],
     ['IMPORTANT:'],
+    ['  • ★ NEW: Parent Phone/Email dala to PARENT ACCOUNT AUTO-CREATE ho jayega —'],
+    ['    alag se parent banana nahi padega! Username: p_<rollno>, password = username.'],
+    ['    Import ke baad parent login list screen pe aa jayegi — print karke share karo.'],
     ['  • Parent Phone 10-digit number — isi se absent alert WhatsApp jata hai!'],
     ["  • Father's Name SPR (Student Performance Report) me print hota hai."],
     ['  • Parent account banao to wahi number parent portal pe WhatsApp button deta hai.'],
@@ -3060,7 +3085,7 @@ async function loadAdminParents() {
     host.innerHTML = users.length ? users.map((u) => `
       <tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td>${esc(u.wardName || '—')}${u.wardRoll ? ` <span class="muted small">(${esc(u.wardRoll)})</span>` : ''}</td>
       <td class="table-actions"><button class="btn btn-danger btn-sm" data-pdel="${u.id}">✕</button></td></tr>`).join('')
-      : '<tr><td colspan="4" class="empty">No parent accounts. Students table me 👨‍👩‍👧 button se banao.</td></tr>';
+      : '<tr><td colspan="4" class="empty">Abhi koi parent nahi. Student import/entry me Parent Phone daalo — account auto ban jayega.</td></tr>';
     host.querySelectorAll('[data-pdel]').forEach((b) => b.addEventListener('click', () => removeUser(b.dataset.pdel)));
   } catch (e) { host.innerHTML = `<tr><td colspan="4" class="empty">${esc(e.message)}</td></tr>`; }
 }

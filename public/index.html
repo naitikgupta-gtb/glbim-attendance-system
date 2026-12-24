@@ -2,18 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>GL Bajaj · Attendance Intelligence System</title>
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#c0121f" />
-<link rel="icon" href="icon.svg?v=114" type="image/svg+xml" />
+<link rel="icon" href="icon.svg?v=115" type="image/svg+xml" />
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png" />
 <link rel="apple-touch-icon" href="icon-192.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Cinzel:wght@400;700;900&family=Zen+Kaku+Gothic+New:wght@400;500;700;800&family=Shippori+Mincho:wght@400;600&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet" />
 <script>/* auto-heal: purge stale SW/cache on version change (fixes 'Cannot set properties of null' after deploys) */
-(function(){var V='v114';try{var p=localStorage.getItem('ams_build');if(p&&p!==V){var done=function(){localStorage.setItem('ams_build',V);location.reload();};var tasks=[];if(window.caches&&caches.keys){tasks.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));}if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){tasks.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));}Promise.all(tasks).then(done,done);return;}localStorage.setItem('ams_build',V);}catch(e){}})();
+(function(){var V='v115';try{var p=localStorage.getItem('ams_build');if(p&&p!==V){var done=function(){localStorage.setItem('ams_build',V);location.reload();};var tasks=[];if(window.caches&&caches.keys){tasks.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));}if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){tasks.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));}Promise.all(tasks).then(done,done);return;}localStorage.setItem('ams_build',V);}catch(e){}})();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <script src="https://unpkg.com/qrcode@1.5.3/build/qrcode.min.js"></script>
@@ -506,6 +506,113 @@ body.dark .tt-per{background:#e8e4dc;color:#0b0b0d}
   .topbar-search{max-width:none}
 }
 
+/* ============================================================
+   v115 MOBILE PRO — phone pe professional app experience
+   Bottom tab-bar nav (app jaisa) · 44px+ tap targets · 16px inputs
+   (iOS zoom prevent) · compact cards/tables · bottom toasts ·
+   safe-area (notch) support · landing page phone polish
+   ============================================================ */
+*{-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+.table-wrap{scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+@media(max-width:720px){
+  /* --- 1. Header: ek compact bar — brand left, user actions right (sticky nahi, scroll pe hat jata hai) --- */
+  .sidebar{position:static;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;border-right:none;border-bottom:1px solid var(--border)}
+  .brand{font-size:.92rem;padding:0}
+  .brand svg,.brand img{width:32px;height:32px;border-radius:9px}
+  .brand small{font-size:.5rem}
+  .side-bottom{margin-left:auto;border-top:none;padding-top:0;display:flex;align-items:center;gap:6px}
+  .user-chip{padding:2px 4px;gap:5px;background:transparent;border:none}
+  .avatar{width:30px;height:30px;font-size:.8rem}
+  .footer-actions{gap:4px}
+  .footer-actions .btn-icon{padding:7px 9px;font-size:.66rem}
+  .btn-logout{padding:7px 10px;font-size:.7rem}
+
+  /* --- 2. TOP search bar sticky rehta hai (search hamesha haath me) --- */
+  .topbar{padding:9px 12px;gap:8px}
+  .topbar-search{padding:8px 12px;font-size:.74rem}
+  .topbar-search .kbd-mini{display:none}
+  .topbar-right .badge-soft{display:none}
+
+  /* --- 3. BOTTOM NAV — native app jaisa tab bar (icon + label, scrollable) --- */
+  .side-nav{position:fixed;bottom:0;left:0;right:0;z-index:90;flex-basis:auto;margin:0;overflow:hidden;
+    background:var(--surface-solid);border-top:1px solid var(--border);
+    box-shadow:0 -10px 30px rgba(40,32,16,.12);padding-bottom:env(safe-area-inset-bottom,0px)}
+  body.dark .side-nav{box-shadow:0 -10px 30px rgba(0,0,0,.55)}
+  .nav-links{display:flex;justify-content:flex-start;gap:2px;padding:6px 6px 5px;scrollbar-width:none}
+  .nav-links::-webkit-scrollbar{display:none}
+  .nav-link{flex:0 0 auto;width:auto;min-width:48px;max-width:96px;flex-direction:column;gap:3px;padding:4px 4px 2px;border-radius:12px}
+  .nav-ic{width:42px;height:28px;border-radius:9px;font-size:.92rem;background:transparent!important;border:none}
+  .nav-txt{font-size:.5rem;font-weight:800;letter-spacing:.01em;max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nav-link:hover{background:transparent}
+  .nav-link.active{background:transparent;color:var(--accent)}
+  .nav-link.active .nav-ic{background:var(--accent-soft)!important;color:var(--accent)!important}
+
+  /* --- 4. Content: neeche nav ke liye padding --- */
+  .main{padding:18px 14px calc(96px + env(safe-area-inset-bottom,0px))}
+  .colophon{margin-top:24px;font-size:.68rem}
+
+  /* --- 5. Tap targets + iOS keyboard zoom prevent --- */
+  .input,select.input,textarea.input{font-size:16px;min-height:46px;padding:10px 13px}
+  .btn{min-height:44px;padding:11px 16px}
+  .btn-sm{min-height:38px;padding:8px 12px}
+  .toggle{padding:9px 12px;font-size:.78rem}
+  .toggle-group{flex:1;min-width:150px}
+  .toggle-group .toggle{flex:1;text-align:center}
+  .chip{padding:9px 14px}
+  .pw-toggle{width:34px;height:34px}
+
+  /* --- 6. Cards / type compact --- */
+  .card{padding:16px 15px;border-radius:14px;margin-bottom:14px}
+  h1{font-size:1.26rem}
+  .page-head{margin-bottom:14px;align-items:flex-start;gap:8px}
+  .page-head .sub{font-size:.72rem}
+  .bento-big{font-size:2.9rem}
+  .hero-minis{gap:18px;padding-top:12px;margin-top:12px}
+  .bento-hero::after{width:120px;height:120px;right:-40px;top:-40px}
+  .sticky-note{min-width:0;max-width:none;flex-basis:100%}
+
+  /* --- 7. Tables: phone pe readable, scroll smooth --- */
+  table{font-size:.8rem}
+  th,td{padding:9px 10px}
+  th{font-size:.58rem}
+  .search-input{max-width:none}
+
+  /* --- 8. Forms: 2-col grids, full-width actions --- */
+  .form-grid{grid-template-columns:1fr 1fr}
+  .filter-grid{grid-template-columns:1fr 1fr}
+  .entry-actions{justify-content:stretch}
+  .entry-actions .btn{flex:1}
+  .entry-actions .spacer{width:100%;margin-right:0}
+
+  /* --- 9. Toasts: bottom-center, nav ke upar (thumb zone me dikhne ke liye) --- */
+  .toast-container{top:auto;bottom:calc(86px + env(safe-area-inset-bottom,0px));left:12px;right:12px}
+  .toast{max-width:none;transform:translateY(14px)}
+  .toast.show{transform:none}
+
+  /* --- 10. Modals: phone-fit --- */
+  .modal{padding:14px}
+  .modal-box{padding:26px 22px;width:100%;max-width:400px;border-radius:18px}
+  .cmd-box{width:94vw}
+
+  /* --- 11. Landing / login phone polish --- */
+  .land-nav{padding:14px 18px}
+  .auth-card{padding:28px 20px 24px;border-radius:12px}
+  .emblem{width:78vw;left:50%;top:34%;opacity:.4}
+  .land-stats{gap:16px}
+  .land-stat b{font-size:1.35rem}
+  #loginBtn{padding:14px;font-size:.74rem}
+  .hero-btns .btn-glow,.hero-btns .btn-ghosty{width:100%;justify-content:center;text-align:center}
+
+  /* --- 12. Misc phone-fit --- */
+  .student-row{padding:10px 12px}
+  .id-card{width:100%;max-width:340px}
+  .sm-panel{gap:14px}
+  .duo,.charts{gap:14px}
+  .lb-row{padding:8px 10px}
+  .heat{grid-template-columns:repeat(10,1fr)}
+}
+
 /* ============ Print ============ */
 @media print{body{background:#fff}.sidebar,.topbar,.toast-container,.no-print,#annBar{display:none!important}.main{padding:0;max-width:none}.card{box-shadow:none;border:1px solid #ddd;break-inside:avoid;background:#fff}.card-head h2{color:#000}.print-head{display:block!important;text-align:center;margin-bottom:18px}}
 .print-head{display:none}
@@ -753,6 +860,6 @@ body.dark .tt-per{background:#e8e4dc;color:#0b0b0d}
 })();
 </script>
 
-<script src="app.js?v=114"></script>
+<script src="app.js?v=115"></script>
 </body>
 </html>
