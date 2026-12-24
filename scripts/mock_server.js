@@ -11,8 +11,11 @@ const PORT = process.env.MOCK_PORT || 8901;
 const USERS = {
   admin: { id: 'u1', name: 'Naitik Gupta', username: 'admin', role: 'admin', email: 'admin@glbitm.ac.in' },
   teacher: { id: 't1', name: 'Dr. Meera Kapoor', username: 'm.kapoor', role: 'teacher', branch: 'CSE', email: 'm.kapoor@glbitm.ac.in' },
-  student: { id: 's1', name: 'Aarav Sharma', username: 'aarav.sh', role: 'student', branch: 'CSE', semester: 3, rollNo: '2214401' },
+  student: { id: 's1', name: 'Aarav Sharma', username: 'aarav.sh', role: 'student', program: 'B.Tech', branch: 'CSE', semester: 3, section: 'A', rollNo: '2214401' },
+  /* v111: parent portal preview user */
+  parent: { id: 'p1', name: 'Parent of Aarav Sharma', username: 'parent.aarav', role: 'parent', email: 'rajesh.sharma@gmail.com' },
 };
+let curRole = null; /* v111: SPA (index.html) me referer se role nahi milta — login pe set hota hai */
 
 const STUDENTS = [
   { id: 's1', name: 'Aarav Sharma', username: 'aarav.sh', rollNo: '2214401', program: 'B.Tech', branch: 'CSE', semester: 3 },
@@ -72,17 +75,23 @@ const server = http.createServer((req, res) => {
       if (p === '/api/login') {
         let r = 'admin';
         const un = String(data.username || '');
-        if (/riya|stud/i.test(un)) r = 'student';
+        if (/parent|papa|guardian/i.test(un)) r = 'parent';
+        else if (/riya|stud/i.test(un)) r = 'student';
         else if (/arjun|m\.kapoor|teach/i.test(un)) r = 'teacher';
+        curRole = r;
         return send({ token: 'mock-token-123', user: USERS[r] });
       }
-      if (p === '/api/me') return send({ user: USERS[role] });
-      if (p === '/api/logout') return send({ ok: true });
+      if (p === '/api/me') return send({ user: USERS[curRole] || USERS[role] });
+      if (p === '/api/logout') { curRole = null; return send({ ok: true }); }
       if (p === '/api/settings') return send({ sections: ['A', 'B', 'C'], threshold: 75, academicYear: '2026-27' });
       if (p === '/api/reports/summary') return send({ threshold: 75, totalStudents: 1247, totalTeachers: 86, sessionsMarked: 3184, overallPercentage: 87.3 });
       if (p === '/api/reports/overall') return send({ report: REPORT.map((r) => ({ ...r, logs: [] })) });
       if (p === '/api/users' && u.searchParams.get('role') === 'student') return send({ users: STUDENTS });
       if (p === '/api/users' && u.searchParams.get('role') === 'teacher') return send({ users: TEACHERS });
+      if (p === '/api/users' && u.searchParams.get('role') === 'parent') return send({ users: [
+        { id: 'p1', name: 'Parent of Aarav Sharma', username: 'parent.aarav', role: 'parent', parentOf: 's1', wardName: 'Aarav Sharma', wardRoll: '2214401' },
+        { id: 'p2', name: 'Parent of Diya Patel', username: 'parent.diya', role: 'parent', parentOf: 's2', wardName: 'Diya Patel', wardRoll: '2214402' },
+      ] });
       if (p === '/api/users' && req.method === 'POST') return send({ ok: true, message: 'User created.' });
       if (p.startsWith('/api/users/') && req.method === 'DELETE') return send({ ok: true });
       if (p === '/api/students') {
@@ -162,6 +171,48 @@ const server = http.createServer((req, res) => {
         { period: 3, subject: 'Data Structures', program: 'B.Tech', branch: 'CSE', semester: 3, section: 'A', autoPresent: 58, autoTotal: 62, entry: { present_count: 58, total_count: 62, taught: 'Trees', updated_at: 'x' } },
       ] });
       if (p === '/api/leaderboard') return send({ items: [ { name: 'Aarav Sharma', pct: 95 }, { name: 'Diya Patel', pct: 93 } ] });
+      /* ---- v111 parent portal stubs ---- */
+      if (p === '/api/parent/child') return send({
+        user: STUDENTS[0],
+        stats: {
+          percentage: 87, threshold: 75, attended: 167, present: 145, late: 22, absent: 25, total: 192,
+          subjects: [
+            { subject: 'Data Structures', percentage: 95, present: 38, total: 40 },
+            { subject: 'DBMS', percentage: 91, present: 32, total: 35 },
+            { subject: 'Operating Systems', percentage: 88, present: 29, total: 33 },
+            { subject: 'Computer Networks', percentage: 79, present: 35, total: 44 },
+            { subject: 'Engineering Mathematics', percentage: 62, present: 21, total: 34 },
+          ],
+          logs: SESSIONS.flatMap((s) => [
+            { date: s.date, subject: s.subject, status: 'present' },
+            { date: s.date, subject: s.subject, status: 'absent' },
+          ]),
+        },
+      });
+      if (p === '/api/marks/child') return send({ items: [
+        { subject: 'DBMS', exam: 'MST-1', score: 24, max: 30, status: 'scored', ts: 'x' },
+        { subject: 'DBMS', exam: 'Internal', score: 21, max: 25, status: 'scored', ts: 'x' },
+        { subject: 'Data Structures', exam: 'ST-1', score: 41, max: 50, status: 'scored', ts: 'x' },
+        { subject: 'Data Structures', exam: 'Internal', score: 20, max: 25, status: 'scored', ts: 'x' },
+        { subject: 'Computer Networks', exam: 'MST-1', score: 0, max: 30, status: 'absent', ts: 'x' },
+      ] });
+      if (p === '/api/assignments/child') return send({
+        academicYear: '2026-27',
+        subjects: [ { subject: 'DBMS', done: 3, total: 4 }, { subject: 'Data Structures', done: 2, total: 2 } ],
+        pending: [ { title: 'Unit-2 Worksheet', subject: 'DBMS', dueDate: '2026-11-15' } ],
+        items: [],
+      });
+      if (p === '/api/timetable') return send({
+        days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+        items: [
+          { id: 1, day: 'Monday', period: 1, subject: 'DBMS', teacherName: 'Dr. Meera Kapoor' },
+          { id: 2, day: 'Monday', period: 3, subject: 'Data Structures', teacherName: 'Prof. Arun Malhotra' },
+          { id: 3, day: 'Tuesday', period: 2, subject: 'Operating Systems', teacherName: 'Dr. Vivek Chandra' },
+          { id: 4, day: 'Wednesday', period: 1, subject: 'Computer Networks', teacherName: 'Dr. Meera Kapoor' },
+          { id: 5, day: 'Thursday', period: 4, subject: 'Engineering Mathematics', teacherName: 'Prof. Nisha Agarwal' },
+          { id: 6, day: 'Friday', period: 2, subject: 'DBMS', teacherName: 'Dr. Meera Kapoor' },
+        ],
+      });
       console.log('[mock] unmatched:', req.method, p, '(role:', role + ')');
       return send({ items: [], report: [], users: [], sessions: [], students: [], teachers: [], user: USERS[role], threshold: 75 });
     });

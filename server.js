@@ -424,6 +424,12 @@ app.delete('/api/holidays/:date', requireAuth, requireRole('admin'), H(async (re
 app.get('/api/users', requireAuth, requireRole('admin'), H(async (req, res) => {
   let rows = await sql`SELECT * FROM users ORDER BY role, name`;
   if (req.query.role) rows = rows.filter((u) => u.role === req.query.role);
+  /* v111: parent accounts me ward ka naam/roll attach — admin Parents card ke liye */
+  if (req.query.role === 'parent') {
+    const kids = await sql`SELECT id, name, roll_no AS "rollNo" FROM users WHERE role = 'student'`;
+    const kmap = new Map(kids.map((k) => [k.id, k]));
+    return res.json({ users: rows.map((u) => { const k = kmap.get(u.parent_of); return { ...publicUser(u), wardName: k ? k.name : '', wardRoll: k ? (k.rollNo || '') : '' }; }) });
+  }
   res.json({ users: rows.map(publicUser) });
 }));
 app.post('/api/users', requireAuth, requireRole('admin'), H(async (req, res) => {
@@ -695,10 +701,10 @@ app.post('/api/marks/bulk', requireAuth, requireRole('teacher', 'admin'), H(asyn
   res.json({ ok: true, message: `${n} marks saved for ${subject} · ${exam}.` });
 }));
 app.get('/api/marks/mine', requireAuth, requireRole('student'), H(async (req, res) => {
-  res.json({ items: await sql`SELECT subject, exam, score, max, ts FROM marks WHERE student_id = ${req.user.id} ORDER BY subject, exam` });
+  res.json({ items: await sql`SELECT subject, exam, score, max, status, ts FROM marks WHERE student_id = ${req.user.id} ORDER BY subject, exam` });
 }));
 app.get('/api/marks/child', requireAuth, requireRole('parent'), H(async (req, res) => {
-  res.json({ items: await sql`SELECT subject, exam, score, max, ts FROM marks WHERE student_id = ${req.user.parent_of} ORDER BY subject, exam` });
+  res.json({ items: await sql`SELECT subject, exam, score, max, status, ts FROM marks WHERE student_id = ${req.user.parent_of} ORDER BY subject, exam` });
 }));
 app.get('/api/marks/class', requireAuth, requireRole('teacher', 'admin'), H(async (req, res) => {
   res.json({ items: await sql`SELECT m.student_id, m.score, m.max, m.status, m.ts FROM marks m JOIN users u ON u.id = m.student_id WHERE m.subject = ${String(req.query.subject)} AND m.exam = ${String(req.query.exam)} AND u.program = ${String(req.query.program)} AND u.branch = ${String(req.query.branch || '')} AND u.semester = ${Number(req.query.semester)} AND u.section = ${String(req.query.section || '')}` });

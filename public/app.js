@@ -19,8 +19,8 @@ const PROGRAMS = {
 
 /* ================= i18n ================= */
 const LANG = {
-  en: { overview:'Overview', students:'Students', teachers:'Teachers', timetable:'Timetable', reports:'Reports', requests:'Leaves & Fixes', announce:'Announcements', audit:'Audit Log', mark:'Mark Attendance', marks:'Marks Entry', sessions:'My Sessions', attendance:'My Attendance', selfmark:'Self Mark (QR)', leave:'Apply Leave', child:'My Child', save:'Save', load:'Load Students', allPresent:'All Present', print:'Print', export:'Export', threshold:'Attendance Threshold', present:'Present', late:'Late', absent:'Absent', date:'Date', subject:'Subject', program:'Program', branch:'Branch', semester:'Semester', section:'Section', dwr:'Daily Report', dwreports:'Daily Reports', assn:'Assignments', progress:'Progress Report', archive:'Archive & Rollover' },
-  hi: { overview:'अवलोकन', students:'छात्र', teachers:'शिक्षक', timetable:'समय-सारणी', reports:'रिपोर्ट', requests:'अवकाश व सुधार', announce:'सूचनाएँ', audit:'ऑडिट लॉग', mark:'उपस्थिति लगाएँ', marks:'अंक प्रविष्टि', sessions:'मेरे सत्र', attendance:'मेरी उपस्थिति', selfmark:'स्वयं उपस्थित (QR)', leave:'अवकाश लगाएँ', child:'मेरा बच्चा', save:'सहेजें', load:'छात्र लोड करें', allPresent:'सब उपस्थित', print:'प्रिंट', export:'एक्सपोर्ट', threshold:'उपस्थिति सीमा', present:'उपस्थित', late:'देर', absent:'अनुपस्थित', date:'दिनांक', subject:'विषय', program:'प्रोग्राम', branch:'शाखा', semester:'सेमेस्टर', section:'वर्ग', dwr:'दैनिक रिपोर्ट', dwreports:'दैनिक रिपोर्ट', assn:'गृहकार्य', progress:'प्रगति रिपोर्ट', archive:'आर्काइव' },
+  en: { overview:'Overview', students:'Students', teachers:'Teachers', timetable:'Timetable', reports:'Reports', requests:'Leaves & Fixes', announce:'Announcements', audit:'Audit Log', mark:'Mark Attendance', marks:'Marks Entry', sessions:'My Sessions', attendance:'My Attendance', selfmark:'Self Mark (QR)', leave:'Apply Leave', child:'My Child', childMarks:'Marks Report', childAssn:'Assignments', childTT:'Weekly Timetable', childLeaves:'Leaves', save:'Save', load:'Load Students', allPresent:'All Present', print:'Print', export:'Export', threshold:'Attendance Threshold', present:'Present', late:'Late', absent:'Absent', date:'Date', subject:'Subject', program:'Program', branch:'Branch', semester:'Semester', section:'Section', dwr:'Daily Report', dwreports:'Daily Reports', assn:'Assignments', progress:'Progress Report', archive:'Archive & Rollover' },
+  hi: { overview:'अवलोकन', students:'छात्र', teachers:'शिक्षक', timetable:'समय-सारणी', reports:'रिपोर्ट', requests:'अवकाश व सुधार', announce:'सूचनाएँ', audit:'ऑडिट लॉग', mark:'उपस्थिति लगाएँ', marks:'अंक प्रविष्टि', sessions:'मेरे सत्र', attendance:'मेरी उपस्थिति', selfmark:'स्वयं उपस्थित (QR)', leave:'अवकाश लगाएँ', child:'मेरा बच्चा', childMarks:'अंक रिपोर्ट', childAssn:'गृहकार्य', childTT:'समय-सारणी', childLeaves:'अवकाश', save:'सहेजें', load:'छात्र लोड करें', allPresent:'सब उपस्थित', print:'प्रिंट', export:'एक्सपोर्ट', threshold:'उपस्थिति सीमा', present:'उपस्थित', late:'देर', absent:'अनुपस्थित', date:'दिनांक', subject:'विषय', program:'प्रोग्राम', branch:'शाखा', semester:'सेमेस्टर', section:'वर्ग', dwr:'दैनिक रिपोर्ट', dwreports:'दैनिक रिपोर्ट', assn:'गृहकार्य', progress:'प्रगति रिपोर्ट', archive:'आर्काइव' },
 };
 const t = (k) => (LANG[state.lang] && LANG[state.lang][k]) || LANG.en[k] || k;
 
@@ -254,6 +254,10 @@ const IC = {
   selfmark: SVG('<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/>'),
   leave: SVG('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>'),
   child: SVG('<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 1 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/>'),
+  childMarks: SVG('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  childAssn: SVG('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'),
+  childTT: SVG('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10.5h18"/>'),
+  childLeaves: SVG('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>'),
   assn: SVG('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'),
   users: SVG('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M17.5 14.7c2.4.7 4 2.3 4 5.3"/>', 19),
   clock: SVG('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 19),
@@ -263,9 +267,9 @@ const NAVS = {
   admin: [ ['overview',''],['students',''],['teachers',''],['timetable',''],['dwreports',''],['progress',''],['reports',''],['archive',''],['requests',''],['announce',''],['audit',''] ],
   teacher: [ ['mark',''],['marks',''],['dwr',''],['assn',''],['progress',''],['timetable',''],['sessions',''] ],
   student: [ ['attendance',''],['assn',''],['selfmark',''],['leave',''],['timetable',''] ],
-  parent: [ ['child',''] ],
+  parent: [ ['child',''],['childMarks',''],['childAssn',''],['childTT',''],['childLeaves',''] ],
 };
-const NAV_TITLES = { overview:'Overview', students:'Manage Students', teachers:'Manage Teachers', timetable:'Timetable', dwreports:'Daily Work Reports (Principal)', reports:'Reports', requests:'Leaves & Corrections', announce:'Announcements', audit:'Audit Log', mark:'Mark Attendance', marks:'Marks Entry', dwr:'Daily Work Report', sessions:'My Sessions', attendance:'My Attendance', selfmark:'Self Mark Attendance', leave:'Apply for Leave', child:'My Child', assn:'Assignments', progress:'Student Progress Report (SPR)', archive:'Archive & Year Rollover' };
+const NAV_TITLES = { overview:'Overview', students:'Manage Students', teachers:'Manage Teachers', timetable:'Timetable', dwreports:'Daily Work Reports (Principal)', reports:'Reports', requests:'Leaves & Corrections', announce:'Announcements', audit:'Audit Log', mark:'Mark Attendance', marks:'Marks Entry', dwr:'Daily Work Report', sessions:'My Sessions', attendance:'My Attendance', selfmark:'Self Mark Attendance', leave:'Apply for Leave', child:'My Child', childMarks:'Marks Report', childAssn:'Assignments', childTT:'Weekly Timetable', childLeaves:'Leave Applications', assn:'Assignments', progress:'Student Progress Report (SPR)', archive:'Archive & Year Rollover' };
 function navLabel(id) { return t(id); }
 
 function buildNav() {
@@ -598,13 +602,18 @@ admin: {
         <input class="input search-input" id="stSearch" placeholder="🔍 Search name / roll / class…" />
         <div class="table-wrap"><table>
           <thead><tr><th>Roll</th><th>Name</th><th>Username</th><th>Class</th><th>Sem/Sec</th><th></th></tr></thead>
-          <tbody id="studentsBody"></tbody></table></div></div>`,
+          <tbody id="studentsBody"></tbody></table></div></div>
+      <div class="card"><div class="card-head"><h2>Parent Accounts</h2><span class="badge-soft">👨‍👩‍👧 Read-only watchers</span></div>
+        <p class="muted small" style="margin-bottom:6px;">Parent apne bache ka attendance, marks, assignments, timetable aur leaves dekh sakta hai — kuch change nahi kar sakta. Naya account: students table me 👨‍👩‍👧 button.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Parent</th><th>Username</th><th>Ward (Student)</th><th></th></tr></thead>
+          <tbody id="parentsBody"></tbody></table></div></div>`,
     init: () => {
       wireProgramPicker($('#stProgram'), $('#stBranch'), $('#stSem'));
       $('#addStudentForm').addEventListener('submit', safe(addStudent));
       $('#tplBtn').addEventListener('click', downloadStudentTemplate);
       $('#bulkBtn').addEventListener('click', safe(bulkImportStudents));
-      return loadAdminStudents();
+      return loadAdminStudents().then(() => loadAdminParents());
     },
   },
   teachers: {
@@ -1202,13 +1211,56 @@ parent: {
           <div><strong id="statLate">0</strong><span>Late</span></div>
           <div><strong id="statAbsent">0</strong><span>Absent</span></div>
           <div><strong id="statTotal">0</strong><span>Classes</span></div></div></div>
+      <div class="card center" style="max-width:420px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+          <button class="btn btn-ghost btn-sm" data-pnav="childMarks">📈 Marks Report</button>
+          <button class="btn btn-ghost btn-sm" data-pnav="childAssn">📚 Assignments</button>
+          <button class="btn btn-ghost btn-sm" data-pnav="childTT">🗓️ Timetable</button>
+          <button class="btn btn-ghost btn-sm" data-pnav="childLeaves">📝 Leaves</button></div>
+        <p class="muted small" style="margin-top:8px;">Ye sab left side nav me bhi hai — ek-ek detail me dekho.</p></div>
       <div class="card"><h2>Subject-wise</h2><div id="pcSubjects" class="subject-list"></div></div>
       <div class="card"><h2>Assignments</h2><div id="pcAssn" class="muted small">Loading…</div></div>
       <div class="card"><h2>Leaves</h2><div id="pcLeaves" class="muted small">Loading…</div></div>
       <div class="card"><h2>Recent Log</h2><div class="table-wrap"><table>
         <thead><tr><th>Date</th><th>Subject</th><th>Status</th></tr></thead>
         <tbody id="pcLog"></tbody></table></div></div>`,
-    init: () => loadParentChild(),
+    init: () => {
+      loadParentChild();
+      document.querySelectorAll('[data-pnav]').forEach((b) => b.addEventListener('click', () => go(b.dataset.pnav))); /* v111 */
+    },
+  },
+  /* v111: full Parent Portal — 4 naye views (pehle sab kuch ek hi view me tha) */
+  childMarks: {
+    html: () => `
+      <div class="card">
+        <div class="card-head"><h2>Marks Report</h2><span class="badge-soft">Entry-only · teacher jaise daale waise</span></div>
+        <p class="muted small" id="pmSum" style="margin-bottom:10px;">Loading…</p>
+        <div id="pmBody"></div>
+        <p class="muted small" style="margin-top:8px;">Internal/25 college khud calculate karta hai — jo entries teacher ne daali hai wahi dikhti hai.</p></div>`,
+    init: () => loadChildMarks(),
+  },
+  childAssn: {
+    html: () => `
+      <div class="card">
+        <div class="card-head"><h2>Assignments</h2><span class="badge-soft">Submission tracker</span></div>
+        <p class="muted small" id="paSum" style="margin-bottom:10px;"></p>
+        <div id="paPending"></div>
+        <div class="table-wrap" style="margin-top:10px;"><table>
+          <thead><tr><th>Subject</th><th>Submitted</th><th>Progress</th></tr></thead>
+          <tbody id="paBody"></tbody></table></div></div>`,
+    init: () => loadChildAssn(),
+  },
+  childTT: {
+    html: () => `<div class="card"><h2>Weekly Schedule</h2><p class="muted small" style="margin-bottom:6px;">Bache ki class ka timetable — aaj ke slots <strong>TODAY</strong> mark hote hai.</p><div id="ttView"><p class="muted">Loading…</p></div></div>`,
+    init: () => loadTimetableView(),
+  },
+  childLeaves: {
+    html: () => `
+      <div class="card">
+        <div class="card-head"><h2>Leave Applications</h2><span class="badge-soft">Read-only · admin decide karta hai</span></div>
+        <p class="muted small" style="margin-bottom:8px;">Bache ki saari leave applications — <strong>approved</strong> ho to us din absent count nahi hota.</p>
+        <div id="plLeaves" class="muted small">Loading…</div></div>`,
+    init: () => loadChildLeaves(),
   },
 },
 };
@@ -1235,6 +1287,7 @@ async function promoteToAdmin(id) {
     await api(`/api/users/${id}`, { method: 'PATCH', body: JSON.stringify({ role: 'admin' }) });
     toast(`${u.name} ab ADMIN hai 👑`);
     if ($('#studentsBody')) loadAdminStudents();
+    if ($('#parentsBody')) loadAdminParents();
     if ($('#teachersBody')) loadAdminTeachers();
     if ($('#adminsList')) loadAdmins();
   } catch (e) { toast(e.message, 'error'); }
@@ -1251,6 +1304,7 @@ async function demoteAdmin(id) {
     toast(`${u.name} ab ${newRole.trim()} hai`);
     loadAdmins();
     if ($('#studentsBody')) loadAdminStudents();
+    if ($('#parentsBody')) loadAdminParents();
     if ($('#teachersBody')) loadAdminTeachers();
   } catch (e) { toast(e.message, 'error'); }
 }
@@ -1359,6 +1413,7 @@ async function removeUser(id) {
     await api(`/api/users/${id}`, { method:'DELETE' });
     toast('Removed.');
     if ($('#studentsBody')) loadAdminStudents();
+    if ($('#parentsBody')) loadAdminParents();
     if ($('#teachersBody')) loadAdminTeachers();
     if ($('#adminsList')) loadAdmins();
   } catch (e) { toast(e.message, 'error'); }
@@ -2202,6 +2257,60 @@ async function loadParentChild() {
   } catch {}
 }
 
+/* v111: parent portal loaders — har view ka apna clean loader */
+async function loadChildMarks() {
+  const host = $('#pmBody'); if (!host) return;
+  const { items } = await api('/api/marks/child');
+  if (!items.length) { $('#pmSum').textContent = 'Abhi koi marks entry nahi hui — teacher Marks Entry me daalega, wahi yahan live dikhega.'; host.innerHTML = ''; return; }
+  const by = new Map();
+  items.forEach((m) => { if (!by.has(m.subject)) by.set(m.subject, []); by.get(m.subject).push(m); });
+  $('#pmSum').textContent = `${items.length} entries · ${by.size} subjects`;
+  host.innerHTML = [...by.entries()].map(([sub, rows]) => `
+    <div style="margin-bottom:16px;"><div class="card-head" style="padding:0 0 6px 0;"><h2>${esc(sub)}</h2><span class="badge-soft">${rows.length} ${rows.length === 1 ? 'exam' : 'exams'}</span></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Exam</th><th>Score</th><th>Max</th><th>%</th><th>Status</th></tr></thead>
+      <tbody>${rows.map((m) => {
+        const st = m.status || 'scored';
+        const pct = m.max ? Math.round((m.score / m.max) * 100) : 0;
+        return `<tr><td>${esc(m.exam)}</td><td><strong>${m.score}</strong></td><td>${m.max}</td>
+        <td><span class="pill pill-${st === 'scored' ? pctClass(pct) : 'bad'}">${st === 'scored' ? pct + '%' : '—'}</span></td>
+        <td><span class="pill ${st === 'scored' ? 'pill-good' : 'pill-bad'}">${st === 'absent' ? 'ABSENT' : st === 'debarred' ? 'DEBARRED' : 'Scored'}</span></td></tr>`;
+      }).join('')}</tbody></table></div></div>`).join('');
+}
+async function loadChildAssn() {
+  const host = $('#paBody'); if (!host) return;
+  const d = await api('/api/assignments/child');
+  const done = d.subjects.reduce((a, s) => a + s.done, 0), tot = d.subjects.reduce((a, s) => a + s.total, 0);
+  $('#paSum').textContent = (d.items.length || d.subjects.length) ? `AY ${d.academicYear} · total ${done}/${tot} submitted` : 'Abhi koi assignment nahi aayi.';
+  $('#paPending').innerHTML = d.pending.length ? `<strong class="small">⏳ Pending (${d.pending.length}):</strong>` +
+    d.pending.slice(0, 8).map((p) => `<div class="tt-row" style="padding:6px 10px;"><strong style="flex:1;">${esc(p.title)}</strong>
+      <span class="muted small">${esc(p.subject)}${p.dueDate ? ' · due ' + esc(p.dueDate) : ''}</span></div>`).join('') : '';
+  host.innerHTML = d.subjects.length ? d.subjects.map((s) => `<tr><td>${esc(s.subject)}</td>
+    <td><span class="pill ${s.total && s.done >= s.total ? 'pill-good' : 'pill-warn'}">${s.done}/${s.total}</span></td>
+    <td style="min-width:120px;"><div class="bar"><div class="bar-fill ${s.total && s.done >= s.total ? 'good' : ''}" style="width:${s.total ? Math.round((s.done / s.total) * 100) : 0}%"></div></div></td></tr>`).join('')
+    : '<tr><td colspan="3" class="empty">No assignments.</td></tr>';
+}
+async function loadChildLeaves() {
+  const host = $('#plLeaves'); if (!host) return;
+  const { items } = await api('/api/leaves');
+  host.innerHTML = items.length ? items.map((l) => `
+    <div class="tt-row"><strong style="flex:1;">${esc(l.type)}${l.reason ? ` <span class="muted small">· ${esc(l.reason)}</span>` : ''}</strong>
+      <span class="muted small">${l.date}</span>
+      <span class="pill ${l.status === 'approved' ? 'pill-good' : l.status === 'rejected' ? 'pill-bad' : 'pill-warn'}">${l.status}</span></div>`).join('')
+    : '<p class="muted small">Koi leave application nahi.</p>';
+}
+async function loadAdminParents() {
+  const host = $('#parentsBody'); if (!host) return;
+  try {
+    const { users } = await api('/api/users?role=parent');
+    host.innerHTML = users.length ? users.map((u) => `
+      <tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td>${esc(u.wardName || '—')}${u.wardRoll ? ` <span class="muted small">(${esc(u.wardRoll)})</span>` : ''}</td>
+      <td class="table-actions"><button class="btn btn-danger btn-sm" data-pdel="${u.id}">✕</button></td></tr>`).join('')
+      : '<tr><td colspan="4" class="empty">No parent accounts. Students table me 👨‍👩‍👧 button se banao.</td></tr>';
+    host.querySelectorAll('[data-pdel]').forEach((b) => b.addEventListener('click', () => removeUser(b.dataset.pdel)));
+  } catch (e) { host.innerHTML = `<tr><td colspan="4" class="empty">${esc(e.message)}</td></tr>`; }
+}
+
 /* ================= command palette ================= */
 let cmdSel = 0;
 function cmdItems() {
@@ -2227,6 +2336,11 @@ function cmdItems() {
   if (state.user.role === 'student') extra.unshift(
     { icon: '📲', label: 'Self-mark attendance', run: () => go('selfmark') },
     { icon: '🧾', label: 'Get attendance certificate', run: () => safe(makeCertificate)() },
+  );
+  if (state.user.role === 'parent') extra.unshift(
+    { icon: '📈', label: "Open child's marks report", run: () => go('childMarks') },
+    { icon: '🗓️', label: "Open child's timetable", run: () => go('childTT') },
+    { icon: '📚', label: "Open child's assignments", run: () => go('childAssn') },
   );
   return [...nav, ...extra];
 }
