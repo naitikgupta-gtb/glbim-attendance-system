@@ -121,7 +121,7 @@ async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers });
   let data = null; try { data = await res.json(); } catch {}
   if (!res.ok) {
-    if (res.status === 401 && state.token) { clearSession(); showLogin(); }
+    if (res.status === 401 && state.token) { clearSession(); showLogin(); toast('⏳ Session expire ho gaya — dobara login karo.', 'info'); }
     throw new Error((data && data.error) || `Request failed (${res.status})`);
   }
   return data;
@@ -357,6 +357,11 @@ function wireProgramPicker(pSel, bSel, sSel, semPrefix = 'Sem ') {
 }
 const secOptions = (all) => (all ? '<option value="">All Sections</option>' : '<option value="">No Section</option>') +
   (Array.isArray(state.sections) && state.sections.length ? state.sections : ['A','B','C']).map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+/* v110: last-class memory — teacher/admin ka last used class (program·branch·sem·section) yaad rehta hai.
+   Pehle har baar Sem 1 pe default hota tha → Load Students khali aata tha (students Sem 3/5/7 me the). */
+function lastClassKey() { return `ams_class_${(state.user && state.user.id) || 'x'}`; }
+function rememberClass(program, branch, semester, section) { try { localStorage.setItem(lastClassKey(), JSON.stringify({ program, branch, semester, section })); } catch {} }
+function lastClass() { try { return JSON.parse(localStorage.getItem(lastClassKey()) || '{}'); } catch { return {}; } }
 function wireSearch(inputSel, tbodySel) {
   const inp = $(inputSel); if (!inp) return;
   inp.addEventListener('input', () => {
@@ -829,6 +834,7 @@ teacher: {
             <span class="spacer muted small" id="subjectHint"></span>
             <button class="btn btn-primary" id="loadBtn">${t('load')} →</button>
           </div>
+          <div id="rosterHint"></div>
         </div></div>
       <div class="card" id="markCard" hidden>
         <div class="card-head"><h2 id="classListTitle">—</h2>
@@ -861,7 +867,9 @@ teacher: {
         <div class="kbd-hint">⌨️ <kbd>↑</kbd><kbd>↓</kbd> · <kbd>P</kbd>/<kbd>L</kbd>/<kbd>A</kbd> · <kbd>Enter</kbd> save · 🎙️ "present/late/absent/next/save"</div></div>`,
     init: () => {
       const picker = wireProgramPicker($('#mProgram'), $('#mBranch'), $('#mSem'), '');
-      picker.set(state.user.program || 'B.Tech', state.user.branch || 'CSE', 1);
+      const lc = lastClass(); /* v110: last used class restore — Sem 1 surprise khatam */
+      picker.set(lc.program || state.user.program || 'B.Tech', lc.branch || state.user.branch || 'CSE', lc.semester || 1);
+      if (lc.section) $('#mSec').value = lc.section;
       $('#tDate').value = todayISO();
       const subs = mySubjects();
       if (subs.length) {
@@ -911,7 +919,9 @@ teacher: {
         <button class="btn btn-primary" id="mkSave" style="margin-top:14px;">💾 ${t('save')} Marks</button></div>`,
     init: () => {
       const picker = wireProgramPicker($('#mkProgram'), $('#mkBranch'), $('#mkSem'), '');
-      picker.set(state.user.program || 'B.Tech', state.user.branch || 'CSE', 1);
+      const lc = lastClass(); /* v110: last used class restore */
+      picker.set(lc.program || state.user.program || 'B.Tech', lc.branch || state.user.branch || 'CSE', lc.semester || 1);
+      if (lc.section) $('#mkSec').value = lc.section;
       $('#mkLoad').addEventListener('click', safe(loadMarksRoster));
       $('#mkSave').addEventListener('click', safe(saveMarks));
       $('#mkTemplate').addEventListener('click', downloadMarksTemplate);
@@ -1670,7 +1680,14 @@ async function loadRoster() {
   const program = $('#mProgram').value, branch = $('#mBranch').value, semester = $('#mSem').value, section = $('#mSec').value;
   const { students } = await api(`/api/students?program=${encodeURIComponent(program)}&branch=${encodeURIComponent(branch)}&semester=${semester}&section=${encodeURIComponent(section)}`);
   state.roster = students; state.marks = new Map(); state.focusIdx = 0;
-  if (!state.roster.length) { $('#markCard').hidden = true; return toast('No students found.', 'error'); }
+  if (!state.roster.length) {
+    $('#markCard').hidden = true; $('#rosterHint') && ($('#rosterHint').innerHTML = '');
+    rememberClass(program, branch, semester, section);
+    smartEmptyDiagnose(program, branch, semester, section); /* v110: khaali roster pe sahi class dhundo */
+    return;
+  }
+  rememberClass(program, branch, semester, section); /* v110 */
+  if ($('#rosterHint')) $('#rosterHint').innerHTML = '';
   const { record, locked } = await api(`/api/attendance/class?program=${encodeURIComponent(program)}&branch=${encodeURIComponent(branch)}&semester=${semester}&section=${encodeURIComponent(section)}&subject=${encodeURIComponent(subject)}&date=${date}`);
   state.roster.forEach((s) => {
     const saved = record && record.entries.find((e) => e.studentId === s.id);
@@ -1681,6 +1698,41 @@ async function loadRoster() {
   renderRoster();
   if (locked) toast('🔒 24h+ purana session — edit lock (admin hi kar sakta hai).', 'info');
   else if (record) toast('Existing session loaded.');
+}
+/* v110: empty roster pe smart diagnosis — poore college ke active students ek baar nikaal ke,
+   kaunsi classes me kitne students hai wo dikhao (one-click load). Rollover/alumni/branch-mismatch
+   sab cases ye turant samjha deta hai. */
+async function smartEmptyDiagnose(program, branch, semester, section) {
+  const host = $('#rosterHint'); if (!host) return;
+  const label = `${program}${branch && branch !== 'General' ? ' · ' + branch : ''} · Sem ${semester}${section ? ' · Sec ' + section : ''}`;
+  host.innerHTML = '<p class="muted small" style="margin-top:10px;">🔍 College roster check kar rahe hai…</p>';
+  try {
+    const { students } = await api('/api/students'); /* no filters — saare active students */
+    if (!students.length) {
+      host.innerHTML = `<div style="border:1.5px dashed var(--border-strong);border-radius:14px;padding:16px;margin-top:12px;">
+        <p>❌ <strong>${esc(label)}</strong> me koi student nahi mila — aur poore college me abhi koi <strong>active student hi nahi</strong> hai.</p>
+        <p class="muted small" style="margin-top:6px;">Admin login karke Students me add/import karo. Agar Rollover chala tha to students alumni ban gaye honge — wo Archive me milenge.</p></div>`;
+      return;
+    }
+    const g = new Map();
+    students.forEach((s) => { const k = `${s.program || '—'}||${s.branch || 'General'}||${s.semester ?? '?'}`; g.set(k, (g.get(k) || 0) + 1); });
+    const btns = [...g.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => {
+      const [p, b, s] = k.split('||');
+      const lab = `${p}${b && b !== 'General' ? ' · ' + b : ''} · Sem ${s}`;
+      return `<button class="btn btn-ghost btn-sm" data-pickclass="${esc(p)}|${esc(b)}|${esc(s)}">${esc(lab)} — ${n}</button>`;
+    }).join(' ');
+    host.innerHTML = `<div style="border:1.5px dashed var(--amber);border-radius:14px;padding:16px;margin-top:12px;">
+      <p>❌ <strong>${esc(label)}</strong> me koi active student nahi mila.</p>
+      <p class="muted small" style="margin:6px 0;">Ye classes me students hai — click karke wahi class load karo:</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">${btns}</div></div>`;
+    host.querySelectorAll('[data-pickclass]').forEach((b) => b.addEventListener('click', () => {
+      const [p, br, s] = b.dataset.pickclass.split('|');
+      const prog = PROGRAMS[p] ? p : 'B.Tech'; /* v110: unknown program pe safe fallback */
+      $('#mProgram').value = prog; $('#mProgram').dispatchEvent(new Event('change'));
+      $('#mBranch').value = br; $('#mSem').value = s; $('#mSec').value = '';
+      loadRoster();
+    }));
+  } catch { host.innerHTML = ''; }
 }
 function renderRoster() {
   const program = $('#mProgram').value, branch = $('#mBranch').value, section = $('#mSec').value;
@@ -1797,6 +1849,7 @@ async function loadMarksRoster() {
   if (!subject || !exam || !max) return toast('Subject, exam aur max daalo.', 'error');
   const { students } = await api(`/api/students?program=${encodeURIComponent($('#mkProgram').value)}&branch=${encodeURIComponent($('#mkBranch').value)}&semester=${$('#mkSem').value}&section=${encodeURIComponent($('#mkSec').value)}`);
   if (!students.length) { $('#mkCard').hidden = true; return toast('No students.', 'error'); }
+  rememberClass($('#mkProgram').value, $('#mkBranch').value, $('#mkSem').value, $('#mkSec').value); /* v110 */
   const { items } = await api(`/api/marks/class?subject=${encodeURIComponent(subject)}&exam=${encodeURIComponent(exam)}&program=${encodeURIComponent($('#mkProgram').value)}&branch=${encodeURIComponent($('#mkBranch').value)}&semester=${$('#mkSem').value}&section=${encodeURIComponent($('#mkSec').value)}`);
   const existing = new Map(items.map((i) => [i.student_id, i]));
   state.roster = students;
@@ -2521,9 +2574,19 @@ async function showArchiveStudent(id) {
   $('#arDetail').scrollIntoView({ behavior: 'smooth', block: 'start' });
   $('#arClose').addEventListener('click', () => { $('#arDetail').innerHTML = ''; });
 }
+/* v110: boot me /api/me retry — Render cold-start pe pehli request 502/slow ho sakti hai.
+   Pehle koi bhi fail = turant login page (forced relogin). Ab: real 401 pe hi login,
+   transient error pe 3 baar retry (1.2s, 2.1s, 3s backoff) — session bachta hai. */
 (async () => {
   if (state.token) {
-    try { const { user } = await api('/api/me'); state.user = user; startApp(); return; } catch {}
+    for (let a = 0; a < 3; a++) {
+      try { const { user } = await api('/api/me'); state.user = user; startApp(); return; }
+      catch (e) {
+        const msg = (e && e.message) || '';
+        if (/Session expired|log in again|Request failed \(40/.test(msg)) break; /* genuine 401 → login */
+        await new Promise((r) => setTimeout(r, 1200 + a * 900)); /* cold-start hiccup → retry */
+      }
+    }
   }
   showLogin();
 })();

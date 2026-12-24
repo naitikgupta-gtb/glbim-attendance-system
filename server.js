@@ -258,7 +258,10 @@ function publicUser(u) {
 }
 
 /* ---------------- auth middleware ---------------- */
-const SESSION_DAYS = 7;
+/* v110: session 30 din + sliding renewal — jab tak user active hai, session kabhi expire nahi hoga
+   (pehle 7 din hard expiry thi, teachers har hafta relogin kar rahe the) */
+const SESSION_DAYS = 30;
+const SESSION_RENEW_LEFT_MS = 15 * 86400000; /* <15 din bache to har request pe 30 din fresh */
 const fails = new Map();
 async function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
@@ -267,6 +270,10 @@ async function requireAuth(req, res, next) {
   if (!sess || sess.expires_at <= nowISO()) {
     if (sess) await sql`DELETE FROM sessions WHERE token = ${token}`;
     return res.status(401).json({ error: 'Session expired. Please log in again.' });
+  }
+  /* v110: sliding renewal — valid session jiske <15 din bache, usse 30 din aur de do */
+  if (Date.parse(sess.expires_at) - Date.now() < SESSION_RENEW_LEFT_MS) {
+    sql`UPDATE sessions SET expires_at = ${new Date(Date.now() + SESSION_DAYS * 86400000).toISOString()} WHERE token = ${token}`.catch(() => {});
   }
   const user = (await sql`SELECT * FROM users WHERE id = ${sess.user_id}`)[0];
   if (!user) return res.status(401).json({ error: 'Session expired.' });

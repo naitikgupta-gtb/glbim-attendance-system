@@ -15,12 +15,12 @@ const USERS = {
 };
 
 const STUDENTS = [
-  { id: 's1', name: 'Aarav Sharma', username: 'aarav.sh', rollNo: '2214401', branch: 'CSE', semester: 3 },
-  { id: 's2', name: 'Diya Patel', username: 'diya.p', rollNo: '2214402', branch: 'CSE', semester: 3 },
-  { id: 's3', name: 'Rohan Verma', username: 'rohan.v', rollNo: '2214403', branch: 'CSE', semester: 3 },
-  { id: 's4', name: 'Sneha Yadav', username: 'sneha.y', rollNo: '2214404', branch: 'CSE', semester: 3 },
-  { id: 's5', name: 'Kabir Singh', username: 'kabir.s', rollNo: '2214405', branch: 'CSE', semester: 3 },
-  { id: 's6', name: 'Ishita Rao', username: 'ishita.r', rollNo: '2214406', branch: 'CSE', semester: 3 },
+  { id: 's1', name: 'Aarav Sharma', username: 'aarav.sh', rollNo: '2214401', program: 'B.Tech', branch: 'CSE', semester: 3 },
+  { id: 's2', name: 'Diya Patel', username: 'diya.p', rollNo: '2214402', program: 'B.Tech', branch: 'CSE', semester: 3 },
+  { id: 's3', name: 'Rohan Verma', username: 'rohan.v', rollNo: '2214403', program: 'B.Tech', branch: 'CSE', semester: 3 },
+  { id: 's4', name: 'Sneha Yadav', username: 'sneha.y', rollNo: '2214404', program: 'B.Tech', branch: 'CSE', semester: 3 },
+  { id: 's5', name: 'Kabir Singh', username: 'kabir.s', rollNo: '2214405', program: 'B.Tech', branch: 'CSE', semester: 3 },
+  { id: 's6', name: 'Ishita Rao', username: 'ishita.r', rollNo: '2214406', program: 'B.Tech', branch: 'CSE', semester: 3 },
 ];
 
 const TEACHERS = [
@@ -80,12 +80,21 @@ const server = http.createServer((req, res) => {
       if (p === '/api/logout') return send({ ok: true });
       if (p === '/api/settings') return send({ sections: ['A', 'B', 'C'], threshold: 75, academicYear: '2026-27' });
       if (p === '/api/reports/summary') return send({ threshold: 75, totalStudents: 1247, totalTeachers: 86, sessionsMarked: 3184, overallPercentage: 87.3 });
-      if (p === '/api/reports/overall') return send({ report: REPORT });
+      if (p === '/api/reports/overall') return send({ report: REPORT.map((r) => ({ ...r, logs: [] })) });
       if (p === '/api/users' && u.searchParams.get('role') === 'student') return send({ users: STUDENTS });
       if (p === '/api/users' && u.searchParams.get('role') === 'teacher') return send({ users: TEACHERS });
       if (p === '/api/users' && req.method === 'POST') return send({ ok: true, message: 'User created.' });
       if (p.startsWith('/api/users/') && req.method === 'DELETE') return send({ ok: true });
-      if (p === '/api/students') return send({ students: STUDENTS });
+      if (p === '/api/students') {
+        /* v110: filter-aware (real server jaisa) — UI testing ke liye */
+        const q = u.searchParams;
+        let list = STUDENTS;
+        if (q.get('program')) list = list.filter((s) => (s.program || 'B.Tech') === q.get('program'));
+        if (q.get('branch')) list = list.filter((s) => s.branch === q.get('branch'));
+        if (q.get('semester')) list = list.filter((s) => String(s.semester) === String(q.get('semester')));
+        if (q.get('section')) list = list.filter((s) => !s.section || s.section === q.get('section'));
+        return send({ students: list });
+      }
       if (p === '/api/attendance/class') return send({ record: null });
       if (p === '/api/attendance') return send({ ok: true, message: `Attendance saved for ${STUDENTS.length} students.` });
       if (p === '/api/me/sessions') return send({ sessions: SESSIONS });
