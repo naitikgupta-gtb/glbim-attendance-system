@@ -10,44 +10,44 @@ const PORT = process.env.MOCK_PORT || 8901;
 
 const USERS = {
   admin: { id: 'u1', name: 'Naitik Gupta', username: 'admin', role: 'admin', email: 'admin@glbitm.ac.in' },
-  teacher: { id: 't1', name: 'Dr. Meera Kapoor', username: 'm.kapoor', role: 'teacher', branch: 'CSE', email: 'm.kapoor@glbitm.ac.in' },
-  student: { id: 's1', name: 'Aarav Sharma', username: 'aarav.sh', role: 'student', program: 'B.Tech', branch: 'CSE', semester: 3, section: 'A', rollNo: '2214401' },
+  teacher: { id: 't1', name: 'Dr. Meera Kapoor', username: 'm.kapoor', role: 'teacher', branch: 'General', email: 'm.kapoor@glbitm.ac.in' },
+  student: { id: 's1', name: 'Aarav Sharma', username: 'aarav.sh', role: 'student', program: 'BCA', branch: 'General', semester: 3, section: 'A', rollNo: '2214401' },
   /* v111: parent portal preview user */
   parent: { id: 'p1', name: 'Parent of Aarav Sharma', username: 'parent.aarav', role: 'parent', email: 'rajesh.sharma@gmail.com' },
 };
 let curRole = null; /* v111: SPA (index.html) me referer se role nahi milta — login pe set hota hai */
 
 const STUDENTS = [
-  { id: 's1', name: 'Aarav Sharma', username: 'aarav.sh', rollNo: '2214401', program: 'B.Tech', branch: 'CSE', semester: 3 },
-  { id: 's2', name: 'Diya Patel', username: 'diya.p', rollNo: '2214402', program: 'B.Tech', branch: 'CSE', semester: 3 },
-  { id: 's3', name: 'Rohan Verma', username: 'rohan.v', rollNo: '2214403', program: 'B.Tech', branch: 'CSE', semester: 3 },
-  { id: 's4', name: 'Sneha Yadav', username: 'sneha.y', rollNo: '2214404', program: 'B.Tech', branch: 'CSE', semester: 3 },
-  { id: 's5', name: 'Kabir Singh', username: 'kabir.s', rollNo: '2214405', program: 'B.Tech', branch: 'CSE', semester: 3 },
-  { id: 's6', name: 'Ishita Rao', username: 'ishita.r', rollNo: '2214406', program: 'B.Tech', branch: 'CSE', semester: 3 },
+  { id: 's1', name: 'Aarav Sharma', username: 'aarav.sh', rollNo: '2214401', program: 'BCA', branch: 'General', semester: 3 },
+  { id: 's2', name: 'Diya Patel', username: 'diya.p', rollNo: '2214402', program: 'BCA', branch: 'General', semester: 3 },
+  { id: 's3', name: 'Rohan Verma', username: 'rohan.v', rollNo: '2214403', program: 'BCA', branch: 'General', semester: 3 },
+  { id: 's4', name: 'Sneha Yadav', username: 'sneha.y', rollNo: '2214404', program: 'BCA', branch: 'General', semester: 3 },
+  { id: 's5', name: 'Kabir Singh', username: 'kabir.s', rollNo: '2214405', program: 'BBA', branch: 'General', semester: 3 },
+  { id: 's6', name: 'Ishita Rao', username: 'ishita.r', rollNo: '2214406', program: 'BBA', branch: 'General', semester: 3 },
 ];
 
 const TEACHERS = [
-  { id: 't1', name: 'Dr. Meera Kapoor', username: 'm.kapoor', branch: 'CSE' },
-  { id: 't2', name: 'Prof. Arun Malhotra', username: 'a.malhotra', branch: 'CSE' },
+  { id: 't1', name: 'Dr. Meera Kapoor', username: 'm.kapoor', branch: 'General' },
+  { id: 't2', name: 'Prof. Arun Malhotra', username: 'a.malhotra', branch: 'General' },
   { id: 't3', name: 'Prof. Nisha Agarwal', username: 'n.agarwal', branch: 'ECE' },
   { id: 't4', name: 'Dr. Vivek Chandra', username: 'v.chandra', branch: 'MECH' },
 ];
 
 const REPORT = [
-  { rollNo: '2214401', name: 'Aarav Sharma', branch: 'CSE', semester: 3, total: 120, present: 114, absent: 6, percentage: 95 },
-  { rollNo: '2214402', name: 'Diya Patel', branch: 'CSE', semester: 3, total: 118, present: 109, absent: 9, percentage: 92.4 },
-  { rollNo: '2214403', name: 'Rohan Verma', branch: 'CSE', semester: 3, total: 120, present: 101, absent: 19, percentage: 84.2 },
+  { rollNo: '2214401', name: 'Aarav Sharma', branch: 'General', semester: 3, total: 120, present: 114, absent: 6, percentage: 95 },
+  { rollNo: '2214402', name: 'Diya Patel', branch: 'General', semester: 3, total: 118, present: 109, absent: 9, percentage: 92.4 },
+  { rollNo: '2214403', name: 'Rohan Verma', branch: 'General', semester: 3, total: 120, present: 101, absent: 19, percentage: 84.2 },
   { rollNo: '2214404', name: 'Sneha Yadav', branch: 'IT', semester: 3, total: 115, present: 82, absent: 33, percentage: 71.3 },
   { rollNo: '2214405', name: 'Karan Singh', branch: 'IT', semester: 5, total: 110, present: 52, absent: 58, percentage: 47.3 },
   { rollNo: '2214406', name: 'Priya Gupta', branch: 'BCA', semester: 3, total: 105, present: 68, absent: 37, percentage: 64.8 },
 ];
 
 const SESSIONS = [
-  { date: '2026-11-04', branch: 'CSE', semester: 3, subject: 'Data Structures', present: 58, total: 62 },
-  { date: '2026-11-04', branch: 'CSE', semester: 3, subject: 'DBMS', present: 55, total: 62 },
-  { date: '2026-11-03', branch: 'CSE', semester: 3, subject: 'Operating Systems', present: 60, total: 61 },
-  { date: '2026-11-03', branch: 'CSE', semester: 3, subject: 'Computer Networks', present: 49, total: 62 },
-  { date: '2026-11-02', branch: 'CSE', semester: 3, subject: 'Engineering Mathematics', present: 57, total: 60 },
+  { date: '2026-11-04', branch: 'General', semester: 3, subject: 'Data Structures', present: 58, total: 62 },
+  { date: '2026-11-04', branch: 'General', semester: 3, subject: 'DBMS', present: 55, total: 62 },
+  { date: '2026-11-03', branch: 'General', semester: 3, subject: 'Operating Systems', present: 60, total: 61 },
+  { date: '2026-11-03', branch: 'General', semester: 3, subject: 'Computer Networks', present: 49, total: 62 },
+  { date: '2026-11-02', branch: 'General', semester: 3, subject: 'Engineering Mathematics', present: 57, total: 60 },
 ];
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json' };
@@ -98,14 +98,27 @@ const server = http.createServer((req, res) => {
         /* v110: filter-aware (real server jaisa) — UI testing ke liye */
         const q = u.searchParams;
         let list = STUDENTS;
-        if (q.get('program')) list = list.filter((s) => (s.program || 'B.Tech') === q.get('program'));
+        if (q.get('program')) list = list.filter((s) => (s.program || 'BCA') === q.get('program'));
         if (q.get('branch')) list = list.filter((s) => s.branch === q.get('branch'));
         if (q.get('semester')) list = list.filter((s) => String(s.semester) === String(q.get('semester')));
         if (q.get('section')) list = list.filter((s) => !s.section || s.section === q.get('section'));
         return send({ students: list });
       }
       if (p === '/api/attendance/class') return send({ record: null });
-      if (p === '/api/attendance') return send({ ok: true, message: `Attendance saved for ${STUDENTS.length} students.` });
+      if (p === '/api/attendance') return send({ ok: true, message: `Attendance saved for ${STUDENTS.length} students. · 📩 2 parents ko absent alert chala`, notified: 2, absents: 2 });
+      /* v112: notes + pnotifs + spr/wipe stubs */
+      if (p === '/api/notes') return send({ items: [
+        { id: 1, subject: 'DBMS', title: 'Normalization — 1NF/2NF', content: 'Aaj class me 1NF aur 2NF padhaya with examples. Homework: ex-3.2 solve karo.', teacherName: 'Dr. Meera Kapoor', teacherId: 't1', section: 'A', createdAt: '2026-12-24T05:00:00Z' },
+        { id: 2, subject: 'Data Structures', title: 'Binary Trees', content: 'Traversal (inorder/preorder/postorder) + BST insert. Notes PDF class group me bhi hai.', teacherName: 'Prof. Arun Malhotra', teacherId: 't2', section: 'A', createdAt: '2026-12-23T05:00:00Z' },
+      ] });
+      if (p === '/api/pnotifs') return send({ unread: 1, items: [
+        { id: 10, kind: 'absent', title: 'Absent Alert · DBMS · 24-Dec-2026', studentName: 'Aarav Sharma', rollNo: '2214401', guardianPhone: '9876543210', seen: 0, created_at: '2026-12-24T06:00:00Z',
+          body: 'Dear Parent,\n\nThis is to inform you that your ward Admission No: 2214401 was absent on 24-Dec-2026 for the BCA III SEM ( A )/DBMS class.\n\nThe scheduled lecture was BCA III SEM ( A )/DBMS, Lecture No. 12.\n\nWe kindly request you to ensure that your ward attends classes regularly to maintain academic progress and attendance requirements.\n\nRegards,\nAcademic Affairs,\nGL Bajaj Institute of Technology & Management, Greater Noida' },
+        { id: 9, kind: 'spr', title: 'Student Performance Report · Aarav Sharma · 24-Dec-2026', studentName: 'Aarav Sharma', rollNo: '2214401', guardianPhone: '9876543210', seen: 1, created_at: '2026-12-23T10:00:00Z',
+          body: 'GL Bajaj Institute of Technology & Management, Greater Noida\nSTUDENT PERFORMANCE REPORT\nDate: 24-Dec-2026\n\nStudent Name: Aarav Sharma\nAdmission No: 2214401\nClass: BCA III SEM ( A )\n\nAttendance: 87% (attended 167/192 classes) (required 75% ✓)\n\nExamination Performance:\n• DBMS — MST-1: 24/30 · Internal: 21/25\n• Data Structures — ST-1: 41/50 · PUT: AB\n\nRegards,\nAcademic Affairs' },
+      ] });
+      if (p === '/api/spr/send') return send({ ok: true, sent: 4, emailed: 4, noParent: 0, message: 'SPR bhej diya ✅ — 4 parents ko report mili' });
+      if (p === '/api/admin/wipe') return send({ ok: true, wiped: 1284, message: 'Poora data delete ho gaya — 1284 rows. Sirf aapka admin account bacha.' });
       if (p === '/api/me/sessions') return send({ sessions: SESSIONS });
       if (p === '/api/me/attendance') {
         return send({
@@ -143,7 +156,7 @@ const server = http.createServer((req, res) => {
         return send({
           academicYear: '2026-27',
           subjects: ['DBMS', 'Data Structures'],
-          student: { id: 's1', name: 'Aarav Sharma', rollNo: '2214401', program: 'B.Tech', branch: 'CSE', semester: 3, section: 'A', batch: '', status: 'active' },
+          student: { id: 's1', name: 'Aarav Sharma', rollNo: '2214401', program: 'BCA', branch: 'General', semester: 3, section: 'A', batch: '', status: 'active' },
           row: {
             att: { total: 40, attended: 36, pct: 90 }, results: [{ semester: 2, sgpa: 8.4, cgpa: 8.1, remark: '' }],
             subjects: {
@@ -156,19 +169,20 @@ const server = http.createServer((req, res) => {
       if (p === '/api/marks/class') return send({ items: STUDENTS.slice(0, 4).map((s, i) => ({ student_id: s.id, score: 22 - i, max: 25, status: 'scored' })) });
       if (p === '/api/marks/bulk' || p === '/api/marks/save') return send({ ok: true, message: 'Marks saved.' });
       if (p === '/api/assignments') return send({ items: [
-        { id: 'a1', subject: 'DBMS', title: 'Unit-2 Worksheet', unit: 'Unit 2', dueDate: '2026-11-15', teacherName: 'Dr. Meera Kapoor', done: 4, strength: 6 },
-        { id: 'a2', subject: 'Data Structures', title: 'Linked List Lab', unit: 'Unit 3', dueDate: '2026-11-20', teacherName: 'Dr. Meera Kapoor', done: 6, strength: 6 },
+        { id: 'a1', subject: 'DBMS', title: 'Unit-2 Worksheet', unit: 'Unit 2', dueDate: '2026-11-15', teacherName: 'Dr. Meera Kapoor', done: 4, strength: 6, kind: 'assignment' },
+        { id: 'a2', subject: 'Data Structures', title: 'Linked List Lab', unit: 'Unit 3', dueDate: '2026-11-20', teacherName: 'Dr. Meera Kapoor', done: 6, strength: 6, kind: 'assignment' },
+        { id: 'a3', subject: 'DBMS', title: 'Library Management System', unit: '', dueDate: '2026-12-30', teacherName: 'Dr. Meera Kapoor', done: 1, strength: 6, kind: 'minor' },
       ] });
       if (p === '/api/assignments/mine') return send({
         academicYear: '2026-27',
         subjects: [ { subject: 'DBMS', done: 3, total: 4 }, { subject: 'Data Structures', done: 2, total: 2 } ],
-        pending: [ { title: 'Unit-2 Worksheet', subject: 'DBMS', dueDate: '2026-11-15' } ],
+        pending: [ { title: 'Unit-2 Worksheet', subject: 'DBMS', dueDate: '2026-11-15', kind: 'assignment' }, { title: 'Library Management System', subject: 'DBMS', dueDate: '2026-12-30', kind: 'minor' } ],
         items: [], results: [{ semester: 2, sgpa: 8.4, cgpa: 8.1, remark: '' }],
       });
       if (p === '/api/leaves') return send({ items: [ { id: 'l1', date: '2026-11-05', type: 'medical', reason: 'Fever', status: 'pending' } ] });
       if (p === '/api/dwr/mine') return send({ day: new Date().toLocaleDateString('en-IN', { weekday: 'long' }), academicYear: '2026-27', items: [
-        { period: 1, subject: 'DBMS', program: 'B.Tech', branch: 'CSE', semester: 3, section: 'A', autoPresent: 55, autoTotal: 62, entry: null },
-        { period: 3, subject: 'Data Structures', program: 'B.Tech', branch: 'CSE', semester: 3, section: 'A', autoPresent: 58, autoTotal: 62, entry: { present_count: 58, total_count: 62, taught: 'Trees', updated_at: 'x' } },
+        { period: 1, subject: 'DBMS', program: 'BCA', branch: 'General', semester: 3, section: 'A', autoPresent: 55, autoTotal: 62, entry: null },
+        { period: 3, subject: 'Data Structures', program: 'BCA', branch: 'General', semester: 3, section: 'A', autoPresent: 58, autoTotal: 62, entry: { present_count: 58, total_count: 62, taught: 'Trees', updated_at: 'x' } },
       ] });
       if (p === '/api/leaderboard') return send({ items: [ { name: 'Aarav Sharma', pct: 95 }, { name: 'Diya Patel', pct: 93 } ] });
       /* ---- v111 parent portal stubs ---- */

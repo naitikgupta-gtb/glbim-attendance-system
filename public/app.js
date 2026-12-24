@@ -9,12 +9,10 @@ const safe = (fn) => async (...a) => { try { await fn(...a); } catch (err) { rou
 const classLabel = (u) => `${u.program || '—'}${u.branch && u.branch !== 'General' ? ' · ' + u.branch : ''}`;
 const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const DAYS_SHORT = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+/* v112: system sirf BCA + BBA departments ke liye — picker/defaults me wahi dikhega */
 const PROGRAMS = {
-  'B.Tech': { sems: 8, branches: ['CSE','CSE (Artificial Intelligence)','CSE (Data Science)','CSE (Artificial Intelligence and Machine Learning)','Computer Science and Information Technology','CSE (in Hindi)','Electronics and Communication Engineering','Electrical and Computer Engineering','Mechanical Engineering'] },
-  'BCA': { sems: 6, branches: ['General'] }, 'BBA': { sems: 6, branches: ['General'] },
-  'MCA': { sems: 4, branches: ['General'] }, 'MBA': { sems: 4, branches: ['General'] },
-  'PGDM': { sems: 6, branches: ['General'] },
-  'M.Tech': { sems: 4, branches: ['CSE','Electronics and Communication Engineering','Mechanical Engineering'] },
+  'BCA': { sems: 6, branches: ['General'] },
+  'BBA': { sems: 6, branches: ['General'] },
 };
 
 /* ================= i18n ================= */
@@ -265,12 +263,12 @@ const IC = {
 };
 const NAVS = {
   admin: [ ['overview',''],['students',''],['teachers',''],['timetable',''],['dwreports',''],['progress',''],['reports',''],['archive',''],['requests',''],['announce',''],['audit',''] ],
-  teacher: [ ['mark',''],['marks',''],['dwr',''],['assn',''],['progress',''],['timetable',''],['sessions',''] ],
-  student: [ ['attendance',''],['assn',''],['selfmark',''],['leave',''],['timetable',''] ],
-  parent: [ ['child',''],['childMarks',''],['childAssn',''],['childTT',''],['childLeaves',''] ],
+  teacher: [ ['mark',''],['marks',''],['dwr',''],['assn',''],['notes',''],['progress',''],['timetable',''],['sessions',''] ],
+  student: [ ['attendance',''],['assn',''],['notes',''],['selfmark',''],['leave',''],['timetable',''] ],
+  parent: [ ['pnotifs',''],['child',''],['childMarks',''],['childAssn',''],['childNotes',''],['childTT',''],['childLeaves',''] ],
 };
-const NAV_TITLES = { overview:'Overview', students:'Manage Students', teachers:'Manage Teachers', timetable:'Timetable', dwreports:'Daily Work Reports (Principal)', reports:'Reports', requests:'Leaves & Corrections', announce:'Announcements', audit:'Audit Log', mark:'Mark Attendance', marks:'Marks Entry', dwr:'Daily Work Report', sessions:'My Sessions', attendance:'My Attendance', selfmark:'Self Mark Attendance', leave:'Apply for Leave', child:'My Child', childMarks:'Marks Report', childAssn:'Assignments', childTT:'Weekly Timetable', childLeaves:'Leave Applications', assn:'Assignments', progress:'Student Progress Report (SPR)', archive:'Archive & Year Rollover' };
-function navLabel(id) { return t(id); }
+const NAV_TITLES = { overview:'Overview', students:'Manage Students', teachers:'Manage Teachers', timetable:'Timetable', dwreports:'Daily Work Reports (Principal)', reports:'Reports', requests:'Leaves & Corrections', announce:'Announcements', audit:'Audit Log', mark:'Mark Attendance', marks:'Marks Entry', dwr:'Daily Work Report', sessions:'My Sessions', attendance:'My Attendance', selfmark:'Self Mark Attendance', leave:'Apply for Leave', child:'My Child', childMarks:'Marks Report', childAssn:'Assignments', childNotes:'Class Notes', childTT:'Weekly Timetable', childLeaves:'Leave Applications', pnotifs:'Notifications', notes:'Class Notes', assn:'Assignments', progress:'Student Progress Report (SPR)', archive:'Archive & Year Rollover' };
+function navLabel(id) { return LANG.en[id] ? t(id) : (NAV_TITLES[id] || id); } /* v112: naye views ka label NAV_TITLES se */
 
 function buildNav() {
   const nav = $('#navLinks');
@@ -357,7 +355,7 @@ function wireProgramPicker(pSel, bSel, sSel, semPrefix = 'Sem ') {
   const fillSems = () => { if (!sSel) return; const n = PROGRAMS[pSel.value].sems; sSel.innerHTML = Array.from({length:n},(_,i)=>`<option value="${i+1}">${semPrefix}${i+1}</option>`).join(''); };
   pSel.addEventListener('change', fillBranches);
   if (sSel) bSel.addEventListener('change', fillSems);
-  return { set(p, b, s) { pSel.value = PROGRAMS[p] ? p : 'B.Tech'; fillBranches(); if (b && PROGRAMS[pSel.value].branches.includes(b)) bSel.value = b; fillSems(); if (sSel && s && Number(s) <= PROGRAMS[pSel.value].sems) sSel.value = String(Number(s)); } };
+  return { set(p, b, s) { pSel.value = PROGRAMS[p] ? p : 'BCA'; fillBranches(); if (b && PROGRAMS[pSel.value].branches.includes(b)) bSel.value = b; fillSems(); if (sSel && s && Number(s) <= PROGRAMS[pSel.value].sems) sSel.value = String(Number(s)); } };
 }
 const secOptions = (all) => (all ? '<option value="">All Sections</option>' : '<option value="">No Section</option>') +
   (Array.isArray(state.sections) && state.sections.length ? state.sections : ['A','B','C']).map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
@@ -598,6 +596,13 @@ admin: {
           <input type="file" id="bulkFile" class="input" style="max-width:300px;" accept=".xlsx,.xls,.csv" />
           <button class="btn btn-primary" id="bulkBtn">📥 Import</button></div>
         <div id="bulkResult" class="muted small" style="margin-top:10px;"></div></div>
+      <div class="card" style="border:1px solid #c0121f;">
+        <div class="card-head"><h2>🧹 Wipe All Data (Fresh Start)</h2><span class="badge-soft" style="background:#c0121f;color:#fff;">Danger Zone</span></div>
+        <p class="muted small" style="margin-bottom:8px;">Supabase ka <strong>har table ka data</strong> delete ho jayega — students, teachers, attendance, marks, assignments, notes, notifications, sab. Sirf aapka admin account bachega. Naya session BCA/BBA ke fresh data ke liye ready.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+          <input class="input" id="wipeConfirm" placeholder="Type: DELETE ALL" style="max-width:220px;" />
+          <button class="btn btn-danger" id="wipeBtn">🗑 Wipe Everything</button></div>
+        <div id="wipeResult" class="muted small" style="margin-top:10px;"></div></div>
       <div class="card"><h2>Enrolled Students</h2>
         <input class="input search-input" id="stSearch" placeholder="🔍 Search name / roll / class…" />
         <div class="table-wrap"><table>
@@ -613,6 +618,7 @@ admin: {
       $('#addStudentForm').addEventListener('submit', safe(addStudent));
       $('#tplBtn').addEventListener('click', downloadStudentTemplate);
       $('#bulkBtn').addEventListener('click', safe(bulkImportStudents));
+      $('#wipeBtn').addEventListener('click', safe(wipeAllData)); /* v112 danger zone */
       return loadAdminStudents().then(() => loadAdminParents());
     },
   },
@@ -703,7 +709,7 @@ admin: {
     init: async () => {
       wireProgramPicker($('#ttProgram'), $('#ttBranch'), $('#ttSem'));
       const vp = wireProgramPicker($('#vtProgram'), $('#vtBranch'), $('#vtSem'));
-      vp.set('B.Tech', 'CSE', 3);
+      vp.set('BCA', 'General', 3);
       ['vtProgram','vtBranch','vtSem','vtSec'].forEach((id) => $('#' + id).addEventListener('change', () => loadAdminTimetable()));
       const { users } = await api('/api/users?role=teacher');
       $('#ttTeacher').innerHTML = '<option value="">TBA</option>' + users.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
@@ -877,7 +883,7 @@ teacher: {
     init: () => {
       const picker = wireProgramPicker($('#mProgram'), $('#mBranch'), $('#mSem'), '');
       const lc = lastClass(); /* v110: last used class restore — Sem 1 surprise khatam */
-      picker.set(lc.program || state.user.program || 'B.Tech', lc.branch || state.user.branch || 'CSE', lc.semester || 1);
+      picker.set(lc.program || state.user.program || 'BCA', lc.branch || state.user.branch || 'General', lc.semester || 1);
       if (lc.section) $('#mSec').value = lc.section;
       $('#tDate').value = todayISO();
       const subs = mySubjects();
@@ -929,7 +935,7 @@ teacher: {
     init: () => {
       const picker = wireProgramPicker($('#mkProgram'), $('#mkBranch'), $('#mkSem'), '');
       const lc = lastClass(); /* v110: last used class restore */
-      picker.set(lc.program || state.user.program || 'B.Tech', lc.branch || state.user.branch || 'CSE', lc.semester || 1);
+      picker.set(lc.program || state.user.program || 'BCA', lc.branch || state.user.branch || 'General', lc.semester || 1);
       if (lc.section) $('#mkSec').value = lc.section;
       $('#mkLoad').addEventListener('click', safe(loadMarksRoster));
       $('#mkSave').addEventListener('click', safe(saveMarks));
@@ -940,10 +946,10 @@ teacher: {
   assn: {
     html: () => `
       <div class="card">
-        <div class="card-head"><h2>Assignments</h2><span class="badge-soft">Create &amp; track submissions</span></div>
+        <div class="card-head"><h2>Assignments &amp; Projects</h2><span class="badge-soft">Create &amp; track submissions</span></div>
         <div class="entry-form">
           <div class="entry-sec">
-            <div class="entry-sec-head"><span class="sec-no">1</span><div><b>Class</b><small>Kis class ke liye assignment hai</small></div></div>
+            <div class="entry-sec-head"><span class="sec-no">1</span><div><b>Class</b><small>Kis class ke liye assignment/project hai</small></div></div>
             <div class="entry-grid">
               <label class="f"><span>Program</span><select class="input" id="asProgram">${Object.keys(PROGRAMS).map((p)=>`<option>${p}</option>`).join('')}</select></label>
               <label class="f"><span>Branch</span><select class="input" id="asBranch"></select></label>
@@ -952,8 +958,9 @@ teacher: {
             </div>
           </div>
           <div class="entry-sec">
-            <div class="entry-sec-head"><span class="sec-no">2</span><div><b>Assignment details</b><small>Subject + title — SPR me submission count auto dikh jayega</small></div></div>
+            <div class="entry-sec-head"><span class="sec-no">2</span><div><b>Details</b><small>Subject + title — SPR me submission count auto dikh jayega</small></div></div>
             <div class="entry-grid">
+              <label class="f"><span>Type</span><select class="input" id="asKind"><option value="assignment">📘 Assignment</option><option value="minor">🛠️ Minor Project</option><option value="major">🏗️ Major Project</option></select><small class="hint">Minor/Major project bhi yahi se — student panel me alag pill dikhegi</small></label>
               <label class="f"><span>Subject <em>*</em></span><input class="input" id="asSubject" placeholder="e.g. DBMS" /></label>
               <label class="f"><span>Title <em>*</em></span><input class="input" id="asTitle" placeholder="e.g. Unit-2 Worksheet" /></label>
               <label class="f"><span>Unit (optional)</span><input class="input" id="asUnit" placeholder="e.g. Unit 2" /></label>
@@ -962,17 +969,64 @@ teacher: {
           </div>
           <div class="entry-actions">
             <span class="spacer muted small">Ek subject ke saare unit-wise assignments yahi banao — SPR me count auto aata hai</span>
-            <button class="btn btn-primary" id="asCreate">＋ Create Assignment</button>
+            <button class="btn btn-primary" id="asCreate">＋ Create</button>
           </div>
         </div></div>
-      <p class="muted small" id="asSummary" style="margin:10px 2px;"></p>
+      <div class="card">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <span class="muted small" style="margin-right:6px;">Filter:</span>
+          <button class="btn ${state.asnKind === '' ? 'btn-primary' : 'btn-ghost'} btn-sm" data-akind="">Sab</button>
+          <button class="btn ${state.asnKind === 'assignment' ? 'btn-primary' : 'btn-ghost'} btn-sm" data-akind="assignment">📘 Assignments</button>
+          <button class="btn ${state.asnKind === 'minor' ? 'btn-primary' : 'btn-ghost'} btn-sm" data-akind="minor">🛠️ Minor Projects</button>
+          <button class="btn ${state.asnKind === 'major' ? 'btn-primary' : 'btn-ghost'} btn-sm" data-akind="major">🏗️ Major Projects</button></div>
+        <p class="muted small" id="asSummary" style="margin:10px 2px 0;"></p></div>
       <div id="asList"></div>
       <div id="asManage"></div>`,
     init: () => {
       const picker = wireProgramPicker($('#asProgram'), $('#asBranch'), $('#asSem'), '');
-      picker.set(state.user.program || 'B.Tech', state.user.branch || 'CSE', 1);
+      picker.set(state.user.program || Object.keys(PROGRAMS)[0], ((PROGRAMS[state.user.program || Object.keys(PROGRAMS)[0]] || {}).branches || ['General'])[0], 1);
       $('#asCreate').addEventListener('click', safe(createAssignment));
+      document.querySelectorAll('[data-akind]').forEach((b) => b.addEventListener('click', () => { state.asnKind = b.dataset.akind; refresh(); }));
       return loadAssnList();
+    },
+  },
+  /* v112: teacher class notes — jo padhaya wo students/parents read kar sake */
+  notes: {
+    html: () => `
+      <div class="card">
+        <div class="card-head"><h2>Class Notes</h2><span class="badge-soft">Aaj class me jo padhaya — yahan likho</span></div>
+        <div class="entry-form">
+          <div class="entry-sec">
+            <div class="entry-sec-head"><span class="sec-no">1</span><div><b>Class</b><small>Kis class ke liye notes hain — students/parents ko turant dikhega</small></div></div>
+            <div class="entry-grid">
+              <label class="f"><span>Program</span><select class="input" id="ntProgram">${Object.keys(PROGRAMS).map((p)=>`<option>${p}</option>`).join('')}</select></label>
+              <label class="f"><span>Branch</span><select class="input" id="ntBranch"></select></label>
+              <label class="f"><span>Semester</span><select class="input" id="ntSem"></select></label>
+              <label class="f"><span>Section</span><select class="input" id="ntSec"><option value="">All</option>${secOptions()}</select><small class="hint">Khaali = saari sections</small></label>
+              <label class="f"><span>Subject <em>*</em></span><input class="input" id="ntSubject" list="ntSubList" placeholder="e.g. DBMS" /><datalist id="ntSubList">${mySubjects().map((s) => `<option>${esc(s)}</option>`).join('')}</datalist></label>
+            </div>
+          </div>
+          <div class="entry-sec">
+            <div class="entry-sec-head"><span class="sec-no">2</span><div><b>Notes content</b><small>Title + jo class me padhaya (topics, definitions, homework hints…)</small></div></div>
+            <div class="entry-grid">
+              <label class="f"><span>Title <em>*</em></span><input class="input" id="ntTitle" placeholder="e.g. Normalization — 1NF, 2NF explained" /></label>
+              <label class="f" style="grid-column:1/-1;"><span>Notes <em>*</em></span><textarea class="input" id="ntContent" rows="7" placeholder="Aaj class me ye padhaya… (students absent wale bhi padh lenge)"></textarea><small class="hint">Plain text — WhatsApp jaisa. Absent students ke liye perfect.</small></label>
+            </div>
+          </div>
+          <div class="entry-actions">
+            <span class="spacer muted small">Student + Parent portal ke Notes tab me live dikhega</span>
+            <button class="btn btn-primary" id="ntPublish">📖 Publish Notes</button>
+          </div>
+        </div></div>
+      <p class="muted small" id="ntSummary" style="margin:10px 2px;"></p>
+      <div id="ntList"></div>`,
+    init: () => {
+      const picker = wireProgramPicker($('#ntProgram'), $('#ntBranch'), $('#ntSem'), '');
+      const lc = lastClass();
+      picker.set(lc.program || state.user.program || Object.keys(PROGRAMS)[0], lc.branch || state.user.branch || ((PROGRAMS[lc.program || state.user.program] || {}).branches || ['General'])[0], lc.semester || 1);
+      if (lc.section) $('#ntSec').value = lc.section;
+      $('#ntPublish').addEventListener('click', safe(createNote));
+      return loadNotesList();
     },
   },
   progress: {
@@ -1000,7 +1054,7 @@ teacher: {
       <div id="pgDetail"></div>`,
     init: () => {
       const picker = wireProgramPicker($('#pgProgram'), $('#pgBranch'), $('#pgSem'), '');
-      picker.set(state.user.program || 'B.Tech', state.user.branch || 'CSE', 1);
+      picker.set(state.user.program || 'BCA', state.user.branch || 'General', 1);
       $('#pgLoad').addEventListener('click', safe(loadProgressClass));
       $('#pgCsv').addEventListener('click', () => downloadFile(`/api/progress/class.csv?program=${encodeURIComponent($('#pgProgram').value)}&branch=${encodeURIComponent($('#pgBranch').value)}&semester=${$('#pgSem').value}&section=${encodeURIComponent($('#pgSec').value)}`, `progress-${todayISO()}.csv`));
       $('#pgPrint').addEventListener('click', () => window.print());
@@ -1098,7 +1152,7 @@ student: {
   assn: {
     html: () => `
       <div class="card">
-        <div class="card-head"><h2>My Assignments</h2><span class="badge-soft">Submission tracker</span></div>
+        <div class="card-head"><h2>My Assignments &amp; Projects</h2><span class="badge-soft">Submission tracker</span></div>
         <p class="muted small" id="saSum" style="margin-bottom:10px;"></p>
         <div id="saPending"></div>
         <div class="table-wrap" style="margin-top:10px;"><table>
@@ -1109,6 +1163,15 @@ student: {
         <p class="muted small">Ye exam cell manually enter karta hai — system auto-calculate nahi karta.</p>
         <div id="saResults" class="muted small">Loading…</div></div>`,
     init: () => loadStudentAssn(),
+  },
+  /* v112: student class notes — absent hua to class ka notes yahan padh lo */
+  notes: {
+    html: () => `
+      <div class="card">
+        <div class="card-head"><h2>Class Notes</h2><span class="badge-soft">Teachers jo aaj class me padhate hain</span></div>
+        <p class="muted small" style="margin-bottom:8px;">Har subject ka class notes yahan milega — absent wale din ka notes bhi. Exam se pehle revision ke liye bhi perfect.</p>
+        <div id="snNotes" class="muted small">Loading…</div></div>`,
+    init: () => loadMyNotes(),
   },
   selfmark: {
     html: () => `
@@ -1195,6 +1258,20 @@ student: {
 },
 
 parent: {
+  /* v112: parent notifications inbox — absent alerts + SPR reports (WhatsApp-style prebuilt) */
+  pnotifs: {
+    html: () => `
+      <div class="card">
+        <div class="card-head"><h2>Notifications</h2><span class="badge-soft" id="pnUnread">Loading…</span></div>
+        <p class="muted small" style="margin-bottom:8px;">College ki taraf se saare alerts yahan aate hain — <strong>absent hone par</strong> turant alert, aur <strong>exam ke baad</strong> Student Performance Report. Har message ko WhatsApp ya email me ek click me aage bhej sakte ho.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <button class="btn btn-ghost btn-sm" id="pnWipe">✓ Sab read mark karo</button></div>
+        <div id="pnList"></div></div>`,
+    init: () => {
+      $('#pnWipe').addEventListener('click', safe(async () => { await api('/api/pnotifs/read', { method:'POST', body: JSON.stringify({}) }); toast('Sab read mark ho gaya.'); loadPnotifs(); }));
+      return loadPnotifs();
+    },
+  },
   child: {
     html: () => `
       <div class="card center" style="max-width:420px;">
@@ -1215,6 +1292,8 @@ parent: {
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
           <button class="btn btn-ghost btn-sm" data-pnav="childMarks">📈 Marks Report</button>
           <button class="btn btn-ghost btn-sm" data-pnav="childAssn">📚 Assignments</button>
+          <button class="btn btn-ghost btn-sm" data-pnav="childNotes">📖 Class Notes</button>
+          <button class="btn btn-ghost btn-sm" data-pnav="pnotifs">📩 Notifications</button>
           <button class="btn btn-ghost btn-sm" data-pnav="childTT">🗓️ Timetable</button>
           <button class="btn btn-ghost btn-sm" data-pnav="childLeaves">📝 Leaves</button></div>
         <p class="muted small" style="margin-top:8px;">Ye sab left side nav me bhi hai — ek-ek detail me dekho.</p></div>
@@ -1262,11 +1341,30 @@ parent: {
         <div id="plLeaves" class="muted small">Loading…</div></div>`,
     init: () => loadChildLeaves(),
   },
+  /* v112: parent ke liye class notes — teacher aaj class me kya padhaya, bache padh sakte */
+  childNotes: {
+    html: () => `
+      <div class="card">
+        <div class="card-head"><h2>Class Notes</h2><span class="badge-soft">Teachers jo class me padhate hain</span></div>
+        <p class="muted small" style="margin-bottom:8px;">Bache ke teachers har class ka notes yahan post karte hain — absent wale din ka notes bhi mil jayega.</p>
+        <div id="pnNotes" class="muted small">Loading…</div></div>`,
+    init: () => loadChildNotes(),
+  },
 },
 };
 /* v9.1: admin bhi wahi SPR dekhe (Principal access) — teacher.progress reuse */
 SECTIONS.admin.progress = SECTIONS.teacher.progress;
 
+/* ===== v112: danger zone — wipe ALL data (fresh BCA/BBA start) ===== */
+async function wipeAllData() {
+  const phrase = $('#wipeConfirm').value.trim();
+  if (phrase !== 'DELETE ALL') return toast('Confirm box me exactly "DELETE ALL" likho.', 'error');
+  if (!confirm('pakka? Supabase ka SAB data delete hoga — attendance, students, marks, sab.\nSirf aapka admin account bachega. Ye UNDO nahi hota!')) return;
+  const r = await api('/api/admin/wipe', { method: 'POST', body: JSON.stringify({ confirm: phrase }) });
+  $('#wipeResult').innerHTML = `<strong>${esc(r.message)}</strong>`;
+  toast(r.message);
+  loadAdminStudents();
+}
 /* ================= v8.6 Admin Management ================= */
 async function loadAdmins() {
   const { users } = await api('/api/users?role=admin');
@@ -1328,20 +1426,59 @@ async function addTeacher(e) {
     username: $('#tcUsername').value.trim(), password: $('#tcPassword').value }) });
   toast('Teacher added ✅'); e.target.reset(); refresh();
 }
+/* ===== v112: SMART IMPORT — teacher ki demand: "4 columns ho ya 5-6-10, sab data apni jagah
+   sort ho, kuch reject na ho". Headers ke synonyms auto-match hote hain (Admission No / Roll No /
+   Registration No sab → rollNo), unknown columns extra JSON me save ho kar kabhi nahi khote. ===== */
+const IMPORT_MAP = {
+  admissionno: 'rollNo', admissionnumber: 'rollNo', admissionid: 'rollNo', admission: 'rollNo', rollno: 'rollNo', rollnumber: 'rollNo', roll: 'rollNo', enrollmentno: 'rollNo', enrollmentnumber: 'rollNo', enrolmentno: 'rollNo', enrolno: 'rollNo', regno: 'rollNo', registrationno: 'rollNo', registrationnumber: 'rollNo', universityrollno: 'rollNo',
+  studentname: 'name', studentsname: 'name', fullname: 'name', name: 'name',
+  fathername: 'fatherName', fathersname: 'fatherName', father: 'fatherName', parentname: 'fatherName', guardianname: 'fatherName',
+  mothername: 'motherName', mothersname: 'motherName', mother: 'motherName',
+  parentphone: 'guardianPhone', parentmobile: 'guardianPhone', parentmobilenumber: 'guardianPhone', parentcontact: 'guardianPhone', parentcontactno: 'guardianPhone', guardianphone: 'guardianPhone', guardianmobile: 'guardianPhone', fatherphone: 'guardianPhone', fathermobile: 'guardianPhone', fathermobilenumber: 'guardianPhone', phone: 'guardianPhone', phoneno: 'guardianPhone', phonenumber: 'guardianPhone', mobile: 'guardianPhone', mobilenumber: 'guardianPhone', mobilephone: 'guardianPhone', contact: 'guardianPhone', contactno: 'guardianPhone', contactnumber: 'guardianPhone', whatsapp: 'guardianPhone', whatsappphone: 'guardianPhone',
+  parentemail: 'guardianEmail', guardianemail: 'guardianEmail', fatheremail: 'guardianEmail',
+  email: 'email', mail: 'email', emailid: 'email', studentemail: 'email',
+  course: 'program', programme: 'program', program: 'program', department: 'program',
+  branch: 'branch', stream: 'branch', specialization: 'branch',
+  semester: 'semester', sem: 'semester',
+  section: 'section', sec: 'section', class: 'section', classname: 'section',
+  batch: 'batch',
+  username: 'username', userid: 'username', loginid: 'username', user: 'username',
+  password: 'password', pass: 'password', pwd: 'password',
+  role: 'role', usertype: 'role',
+  subjects: 'subjects', subject: 'subjects', subjectstaught: 'subjects',
+};
+const IMPORT_LABELS = { rollNo: 'Admission/Roll No', name: 'Name', fatherName: "Father's Name", motherName: "Mother's Name", guardianPhone: 'Parent Phone', guardianEmail: 'Parent Email', email: 'Email', program: 'Program', branch: 'Branch', semester: 'Semester', section: 'Section', batch: 'Batch', username: 'Username', password: 'Password', role: 'Role', subjects: 'Subjects' };
+function mapImportRows(raw) {
+  const matched = new Map(); const extras = new Set();
+  const rows = raw.map((o) => {
+    const out = {}; const ex = {};
+    for (const k of Object.keys(o)) {
+      const v = String(o[k] ?? '').trim();
+      const target = IMPORT_MAP[k];
+      if (target) { matched.set(target, IMPORT_LABELS[target] || target); if (!out[target]) out[target] = v; }
+      else if (v) { ex[k] = v; extras.add(k); }
+    }
+    if (Object.keys(ex).length) out.extra = ex;
+    return out;
+  });
+  return { rows, matched: [...matched.values()], extras: [...extras] };
+}
 async function bulkImportStudents() {
   const f = $('#bulkFile').files[0];
   if (!f) return toast('Pehle file choose karo (Excel ya CSV).', 'error');
   let raw;
   try { raw = await parseExcelOrCSV(f); }
   catch (e) { return toast('File read fail: ' + e.message, 'error'); }
-  const students = raw
-    .map((o) => ({ role: o.role || 'student', name: o.name || '', rollNo: o.rollno || o.roll || '', program: o.program || '', branch: o.branch || '', semester: o.semester || '', section: o.section || '', email: o.email || '', username: o.username || o.user || '', password: o.password || o.pass || '', subjects: o.subjects || '' }))
-    .filter((s) => s.name || s.username || s.password || s.rollNo);
-  if (!students.length) return toast('File me koi valid row nahi mili (sirf khaali rows hain).', 'error');
-  const tCount = students.filter((s) => s.role.toLowerCase() === 'teacher').length;
-  if (!confirm(`${students.length} rows import (${students.length - tCount} students${tCount ? ` + ${tCount} teachers` : ''}). Continue?`)) return;
+  const m = mapImportRows(raw);
+  const students = m.rows.filter((s) => s.name || s.username || s.rollNo || (s.extra && Object.keys(s.extra).length));
+  if (!students.length) return toast('File me koi data nahi mila (sirf khaali rows hain).', 'error');
+  const tCount = students.filter((s) => String(s.role || '').toLowerCase() === 'teacher').length;
+  const msg = `${students.length} rows import (${students.length - tCount} students${tCount ? ` + ${tCount} teachers` : ''})\n\nAuto-matched columns: ${m.matched.join(', ') || 'koi nahi'}${m.extras.length ? `\nExtra columns (ye bhi sab save hongi): ${m.extras.join(', ')}` : ''}\n\nMissing username/password/semester/branch auto-generate ho jayenge — kuch bhi reject nahi hoga. Continue?`;
+  if (!confirm(msg)) return;
   const res = await api('/api/users/bulk', { method:'POST', body: JSON.stringify({ students }) });
-  $('#bulkResult').innerHTML = `<strong>${esc(res.message)}</strong>` + (res.errors.length ? `<br/>Errors:<br/>${res.errors.map(esc).join('<br/>')}` : '');
+  $('#bulkResult').innerHTML = `<strong>${esc(res.message)}</strong>` +
+    (res.autoFixed ? `<br/>⚡ ${res.autoFixed} missing fields auto-fill hue` : '') +
+    (res.errors.length ? `<br/>Errors:<br/>${res.errors.map(esc).join('<br/>')}` : '');
   toast(res.message, res.added ? 'success' : 'error');
   loadAdminStudents();
 }
@@ -1364,36 +1501,51 @@ async function bulkImportTeachers() {
 function downloadStudentTemplate() {
   if (!window.XLSX) return toast('Excel library load nahi hui (CDN).', 'error');
   const sample = [
-    { role: 'student', name: 'Riya Sharma', rollNo: '2301641520001', program: 'B.Tech', branch: 'CSE', semester: '3', section: 'A', email: 'riya@student.glbitm.ac.in', username: 'riya', password: 'pass123', subjects: '' },
-    { role: 'student', name: 'Aman Gupta', rollNo: '2301641520002', program: 'B.Tech', branch: 'CSE (Artificial Intelligence)', semester: '5', section: 'B', email: 'aman@student.glbitm.ac.in', username: 'aman', password: 'pass456', subjects: '' },
-    { role: 'teacher', name: 'Prof. Rajesh Kumar', rollNo: '', program: 'B.Tech', branch: 'CSE', semester: '', section: '', email: 'rajesh@glbitm.ac.in', username: 'rajesh', password: 'teach123', subjects: 'Data Structures, DBMS' },
+    { role: 'student', name: 'Riya Sharma', rollNo: '251117002101', program: 'BCA', branch: 'General', semester: '1', section: 'A', email: 'riya@student.glbitm.ac.in', fatherName: 'Suresh Sharma', motherName: 'Kavita Sharma', guardianPhone: '9876543210', guardianEmail: 'suresh.sh@gmail.com', username: 'riya', password: 'riya123' },
+    { role: 'student', name: 'Aman Gupta', rollNo: '251117002102', program: 'BCA', branch: 'General', semester: '3', section: 'B', email: 'aman@student.glbitm.ac.in', fatherName: 'Rajesh Gupta', motherName: 'Sunita Gupta', guardianPhone: '9812345678', guardianEmail: 'rajesh.g@gmail.com', username: 'aman', password: 'aman456' },
+    { role: 'student', name: 'Priya Singh', rollNo: '251119001101', program: 'BBA', branch: 'General', semester: '1', section: 'A', email: 'priya@student.glbitm.ac.in', fatherName: 'Mohan Singh', motherName: 'Rekha Singh', guardianPhone: '9765432109', guardianEmail: 'mohan.s@gmail.com', username: 'priya', password: 'priya789' },
+    { role: 'teacher', name: 'Prof. Rajesh Kumar', rollNo: '', program: 'BCA', branch: 'General', semester: '', section: '', email: 'rajesh@glbitm.ac.in', fatherName: '', motherName: '', guardianPhone: '', guardianEmail: '', username: 'rajesh', password: 'teach123', subjects: 'DBMS, Data Structures' },
   ];
   const ws = XLSX.utils.json_to_sheet(sample);
-  ws['!cols'] = [{wch:10},{wch:22},{wch:16},{wch:10},{wch:42},{wch:10},{wch:10},{wch:34},{wch:14},{wch:12},{wch:30}];
+  ws['!cols'] = [{wch:9},{wch:18},{wch:15},{wch:9},{wch:9},{wch:9},{wch:8},{wch:28},{wch:16},{wch:16},{wch:13},{wch:24},{wch:11},{wch:11},{wch:26}];
   const help = XLSX.utils.aoa_to_sheet([
-    ['GLBITM Bulk Import — Instructions'], [],
-    ['ROLE column: "student" ya "teacher" (khaali = student).'],
-    ['STUDENT rows ke liye zaroori: name, username, password, program, branch, semester'],
-    ['TEACHER rows ke liye zaroori: name, username, password (baaki optional)'],
-    ['subjects column (teachers): comma-separated, e.g. Data Structures, DBMS'],
+    ['GLBITM (BCA + BBA) Bulk Import — INSTRUCTIONS'], [],
+    ['SYSTEM SIRF BCA + BBA DEPARTMENT KE LIYE HAI — program me BCA ya BBA likho.'],
+    ['Kuch bhi reject NAHI hota:'],
+    ['  • Username/password missing? → auto-generate (roll no / username hi password)'],
+    ['  • Program/branch/semester missing ya galat? → default (BCA / General / 1)'],
+    ['  • Excel me 5, 6, 10 ya jitne bhi columns? → known columns auto-match,'],
+    ['    baaki UNKNOWN columns bhi student record me save ho kar kabhi nahi khote!'],
     [],
-    ['program values (EXACT):', ...Object.keys(PROGRAMS)],
+    ['COLUMN NAMES (koi bhi naam chalega — synonyms auto-match):'],
+    ['  Roll No / Admission No / Registration No / Enrollment No → Admission No'],
+    ['  Name / Student Name / Full Name → Name'],
+    ["  Father's Name / Parent Name → Father's Name"],
+    ['  Phone / Mobile / Contact / WhatsApp / Parent Phone → Parent Phone'],
+    ['  Email / Mail → Email  |  Parent Email → Parent Email'],
+    ['  Course / Program / Department → Program (BCA ya BBA)'],
+    ['  Branch / Stream → Branch (BCA/BBA me: General)'],
+    ['  Semester / Sem → Semester (1-6)'],
+    ['  Class / Section / Sec → Section (A, B, C…)'],
+    ['  Username / Login ID  |  Password / Pass  |  Role (student/teacher)'],
     [],
-    ['branch values (program ke hisaab se EXACT):'],
-    ...Object.entries(PROGRAMS).flatMap(([p, v]) => v.branches.map((b) => [`${p}  →  ${b}`])),
+    ['IMPORTANT:'],
+    ['  • Parent Phone 10-digit number — isi se absent alert WhatsApp jata hai!'],
+    ["  • Father's Name SPR (Student Performance Report) me print hota hai."],
+    ['  • Parent account banao to wahi number parent portal pe WhatsApp button deta hai.'],
+    ['  • Teacher rows me: name, username, password (subjects optional, comma-separated).'],
     [],
-    ['semester ranges: B.Tech 1-8 · BCA/BBA/PGDM 1-6 · MCA/MBA/M.Tech 1-4'],
-    ['section: admin-set sections (default A, B, C). Optional.'],
-    ['username UNIQUE hona chahiye. password min 4 chars.'],
+    ['program values: BCA, BBA  |  branch: General  |  semester: 1-6'],
+    ['username UNIQUE hona chahiye (duplicate ho to system khud 2, 3 laga dega).'],
   ]);
-  makeWorkbook([['Data', ws, null], ['Instructions', help, [{ wch: 70 }, { wch: 30 }]]], 'GLBITM-user-import-template.xlsx');
+  makeWorkbook([['Data', ws, null], ['Instructions', help, [{ wch: 90 }]]], 'GLBITM-BCA-BBA-import-template.xlsx');
   toast('Template downloaded — Instructions sheet padhna!');
 }
 function downloadTeacherTemplate() {
   if (!window.XLSX) return toast('Excel library load nahi hui (CDN).', 'error');
   const sample = [
-    { name: 'Prof. Rajesh Kumar', username: 'rajesh', password: 'teach123', program: 'B.Tech', branch: 'CSE', email: 'rajesh@glbitm.ac.in', subjects: 'Data Structures, DBMS' },
-    { name: 'Prof. Sunita Jain', username: 'sunita', password: 'teach123', program: 'B.Tech', branch: 'Electronics and Communication Engineering', email: 'sunita@glbitm.ac.in', subjects: 'Digital Electronics' },
+    { name: 'Prof. Rajesh Kumar', username: 'rajesh', password: 'teach123', program: 'BCA', branch: 'General', email: 'rajesh@glbitm.ac.in', subjects: 'DBMS, Data Structures' },
+    { name: 'Prof. Sunita Jain', username: 'sunita', password: 'teach123', program: 'BBA', branch: 'General', email: 'sunita@glbitm.ac.in', subjects: 'Business Accounting' },
   ];
   const ws = XLSX.utils.json_to_sheet(sample);
   ws['!cols'] = [{wch:24},{wch:14},{wch:12},{wch:10},{wch:42},{wch:30},{wch:32}];
@@ -1782,7 +1934,7 @@ async function smartEmptyDiagnose(program, branch, semester, section) {
       <div style="display:flex;gap:8px;flex-wrap:wrap;">${btns}</div></div>`;
     host.querySelectorAll('[data-pickclass]').forEach((b) => b.addEventListener('click', () => {
       const [p, br, s] = b.dataset.pickclass.split('|');
-      const prog = PROGRAMS[p] ? p : 'B.Tech'; /* v110: unknown program pe safe fallback */
+      const prog = PROGRAMS[p] ? p : 'BCA'; /* v110: unknown program pe safe fallback */
       $('#mProgram').value = prog; $('#mProgram').dispatchEvent(new Event('change'));
       $('#mBranch').value = br; $('#mSem').value = s; $('#mSec').value = '';
       loadRoster();
@@ -1815,6 +1967,8 @@ async function saveAttendance() {
     program: $('#mProgram').value, branch: $('#mBranch').value, semester: $('#mSem').value, section: $('#mSec').value,
     subject: getSubject(), date: $('#tDate').value, note: $('#tNote').value, entries }) });
   toast(res.message || 'Saved.');
+  /* v112: absent parents ko alert chala — bata do teacher ko */
+  if (res.notified) setTimeout(() => toast(`📩 ${res.notified} parent${res.notified > 1 ? 's' : ''} ko absent alert chala (parent portal + email + WhatsApp ready)`, 'info'), 900);
   if (entries.every((e) => e.status !== 'absent')) { confetti(); toast('🎉 Perfect attendance!'); }
 }
 function pickRandom() {
@@ -2284,6 +2438,7 @@ async function loadChildAssn() {
   $('#paSum').textContent = (d.items.length || d.subjects.length) ? `AY ${d.academicYear} · total ${done}/${tot} submitted` : 'Abhi koi assignment nahi aayi.';
   $('#paPending').innerHTML = d.pending.length ? `<strong class="small">⏳ Pending (${d.pending.length}):</strong>` +
     d.pending.slice(0, 8).map((p) => `<div class="tt-row" style="padding:6px 10px;"><strong style="flex:1;">${esc(p.title)}</strong>
+      ${p.kind === 'minor' ? '<span class="pill pill-warn">Minor</span>' : p.kind === 'major' ? '<span class="pill pill-bad">Major</span>' : ''}
       <span class="muted small">${esc(p.subject)}${p.dueDate ? ' · due ' + esc(p.dueDate) : ''}</span></div>`).join('') : '';
   host.innerHTML = d.subjects.length ? d.subjects.map((s) => `<tr><td>${esc(s.subject)}</td>
     <td><span class="pill ${s.total && s.done >= s.total ? 'pill-good' : 'pill-warn'}">${s.done}/${s.total}</span></td>
@@ -2298,6 +2453,72 @@ async function loadChildLeaves() {
       <span class="muted small">${l.date}</span>
       <span class="pill ${l.status === 'approved' ? 'pill-good' : l.status === 'rejected' ? 'pill-bad' : 'pill-warn'}">${l.status}</span></div>`).join('')
     : '<p class="muted small">Koi leave application nahi.</p>';
+}
+
+/* ===== v112: class notes (student/parent/teacher) ===== */
+function renderNotesHTML(items) {
+  if (!items.length) return '<p class="muted">Abhi koi class note post nahi hua.</p>';
+  return items.map((n) => `
+    <div class="card dwr-card" style="margin-bottom:10px;"><div class="card-head">
+      <h2>${esc(n.title)}</h2>
+      <span class="muted small">${esc(n.subject)}${n.section ? ' · Sec ' + esc(n.section) : ''} · ${esc(n.teacherName || '')} · ${(n.createdAt || '').slice(0, 10)}</span></div>
+      <div style="white-space:pre-wrap;line-height:1.6;">${esc(n.content || '(koi content nahi)')}</div>
+      ${n.canDelete ? '<div style="margin-top:8px;"><button class="btn btn-danger btn-sm" data-ndel="' + n.id + '">🗑 Delete</button></div>' : ''}</div>`).join('');
+}
+async function loadMyNotes() {
+  const host = $('#snNotes'); if (!host) return;
+  const { items } = await api('/api/notes');
+  host.innerHTML = renderNotesHTML(items);
+}
+async function loadChildNotes() {
+  const host = $('#pnNotes'); if (!host) return;
+  const { items } = await api('/api/notes');
+  host.innerHTML = renderNotesHTML(items);
+}
+async function loadNotesList() {
+  const host = $('#ntList'); if (!host) return;
+  const { items } = await api(`/api/notes?program=${encodeURIComponent($('#ntProgram').value)}&branch=${encodeURIComponent($('#ntBranch').value)}&semester=${$('#ntSem').value}&section=${encodeURIComponent($('#ntSec').value)}`);
+  $('#ntSummary').textContent = items.length ? `${items.length} notes published (current AY)` : '';
+  const mine = items.map((n) => ({ ...n, canDelete: state.user.role === 'admin' || n.teacherId === state.user.id }));
+  host.innerHTML = renderNotesHTML(mine);
+  host.querySelectorAll('[data-ndel]').forEach((b) => b.addEventListener('click', safe(async () => {
+    if (!confirm('Delete note?')) return;
+    const r = await api(`/api/notes/${b.dataset.ndel}`, { method: 'DELETE' }); toast(r.message); loadNotesList();
+  })));
+}
+async function createNote() {
+  const subject = $('#ntSubject').value.trim(), title = $('#ntTitle').value.trim(), content = $('#ntContent').value.trim();
+  if (!subject || !title || !content) return toast('Subject, title aur notes — teeno daalo.', 'error');
+  const r = await api('/api/notes', { method: 'POST', body: JSON.stringify({
+    program: $('#ntProgram').value, branch: $('#ntBranch').value, semester: $('#ntSem').value, section: $('#ntSec').value,
+    subject, title, content }) });
+  toast(r.message); $('#ntTitle').value = ''; $('#ntContent').value = '';
+  loadNotesList();
+}
+
+/* ===== v112: parent notifications inbox — absent alerts + SPR ===== */
+function waLink(phone, text) {
+  let p = String(phone || '').replace(/\D/g, '');
+  if (p.length === 10) p = '91' + p;
+  return p.length >= 11 ? `https://wa.me/${p}?text=${encodeURIComponent(text)}` : '';
+}
+async function loadPnotifs() {
+  const host = $('#pnList'); if (!host) return;
+  const { items, unread } = await api('/api/pnotifs');
+  const badge = $('#pnUnread'); if (badge) badge.textContent = items.length ? `${unread} unread · ${items.length} total` : 'Koi notification nahi';
+  host.innerHTML = items.length ? items.map((n) => `
+    <div class="card dwr-card" style="margin-bottom:10px;${n.seen ? '' : 'border-left:4px solid #c0121f;'}">
+      <div class="card-head"><h2>${n.kind === 'spr' ? '🎓' : '📩'} ${esc(n.title)}</h2>
+        <span class="muted small">${n.studentName ? esc(n.studentName) + ' · ' : ''}${(n.created_at || '').slice(0, 10)}${n.seen ? '' : ' · <strong>NEW</strong>'}</span></div>
+      <div style="white-space:pre-wrap;line-height:1.55;background:var(--bg);padding:12px;border-radius:10px;">${esc(n.body)}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        ${waLink(n.guardianPhone, n.body) ? `<a class="btn btn-primary btn-sm" style="text-decoration:none;" href="${waLink(n.guardianPhone, n.body)}" target="_blank" rel="noopener">💬 WhatsApp pe bhejo</a>` : ''}
+        <button class="btn btn-ghost btn-sm" data-pcopy="${n.id}">📋 Copy</button></div></div>`).join('')
+    : '<p class="muted">Abhi koi notification nahi aayi. Jab bache absent honge ya exam result aayega, college ka message yahan dikhega.</p>';
+  host.querySelectorAll('[data-pcopy]').forEach((b) => b.addEventListener('click', () => {
+    const n = items.find((x) => String(x.id) === b.dataset.pcopy);
+    navigator.clipboard.writeText(n.body).then(() => toast('Message copy ho gaya — WhatsApp me paste karo.'), () => toast('Copy fail — manually select karke copy karo.', 'error'));
+  }));
 }
 async function loadAdminParents() {
   const host = $('#parentsBody'); if (!host) return;
@@ -2519,17 +2740,19 @@ function renderResults(results) {
 }
 /* ---- teacher: assignments ---- */
 async function loadAssnList() {
-  const { items } = await api(`/api/assignments?program=${encodeURIComponent($('#asProgram').value)}&branch=${encodeURIComponent($('#asBranch').value)}&semester=${$('#asSem').value}&section=${encodeURIComponent($('#asSec').value)}`);
-  $('#asSummary').textContent = items.length ? `${items.length} assignments (current academic year)` : '';
+  const kindQ = state.asnKind ? `&kind=${state.asnKind}` : '';
+  const { items } = await api(`/api/assignments?program=${encodeURIComponent($('#asProgram').value)}&branch=${encodeURIComponent($('#asBranch').value)}&semester=${$('#asSem').value}&section=${encodeURIComponent($('#asSec').value)}${kindQ}`);
+  $('#asSummary').textContent = items.length ? `${items.length} ${state.asnKind === 'minor' ? 'minor projects' : state.asnKind === 'major' ? 'major projects' : 'items'} (current academic year)` : '';
+  const kindPill = (k) => k === 'minor' ? ' <span class="pill pill-warn">Minor Project</span>' : k === 'major' ? ' <span class="pill pill-bad">Major Project</span>' : '';
   $('#asList').innerHTML = items.length ? items.map((a) => `
     <div class="card dwr-card"><div class="card-head">
-      <h2>${esc(a.subject)} — ${esc(a.title)}</h2>
+      <h2>${esc(a.subject)} — ${esc(a.title)}${kindPill(a.kind)}</h2>
       <span class="muted small">${a.unit ? esc(a.unit) + ' · ' : ''}${a.dueDate ? 'due ' + esc(a.dueDate) + ' · ' : ''}${esc(a.teacherName || '')}</span></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
         <span class="pill ${a.strength && a.done >= a.strength ? 'pill-good' : 'pill-soft'}">📚 ${a.done}/${a.strength} submitted</span>
         <button class="btn btn-primary btn-sm" data-asub="${a.id}">✅ Mark submissions</button>
         <button class="btn btn-danger btn-sm" data-adel="${a.id}">🗑 Delete</button></div></div>`).join('')
-    : '<div class="card"><p class="muted">Is class ke liye koi assignment nahi — upar se create karo.</p></div>';
+    : '<div class="card"><p class="muted">Is class ke liye kuch nahi — upar se create karo (Assignment / Minor Project / Major Project).</p></div>';
   $('#asList').querySelectorAll('[data-adel]').forEach((b) => b.addEventListener('click', safe(async () => {
     if (!confirm('Delete assignment + uski submissions?')) return;
     await api(`/api/assignments/${b.dataset.adel}`, { method: 'DELETE' }); toast('Deleted.'); loadAssnList();
@@ -2541,8 +2764,8 @@ async function createAssignment() {
   if (!subject || !title) return toast('Subject + title daalo.', 'error');
   await api('/api/assignments', { method: 'POST', body: JSON.stringify({
     program: $('#asProgram').value, branch: $('#asBranch').value, semester: $('#asSem').value, section: $('#asSec').value,
-    subject, title, unit: $('#asUnit').value, dueDate: $('#asDue').value }) });
-  toast('Assignment created 📚');
+    subject, title, unit: $('#asUnit').value, dueDate: $('#asDue').value, kind: $('#asKind').value }) });
+  toast($('#asKind').value === 'minor' ? 'Minor Project created 🛠️' : $('#asKind').value === 'major' ? 'Major Project created 🏗️' : 'Assignment created 📚');
   $('#asTitle').value = ''; $('#asUnit').value = ''; $('#asDue').value = '';
   loadAssnList();
 }
@@ -2573,6 +2796,7 @@ async function loadStudentAssn() {
   $('#saSum').textContent = d.items.length ? `AY ${d.academicYear} · total ${done}/${tot} submitted` : 'Abhi koi assignment nahi aayi.';
   $('#saPending').innerHTML = d.pending.length ? `<strong class="small">⏳ Pending (${d.pending.length}):</strong>` +
     d.pending.slice(0, 8).map((p) => `<div class="tt-row" style="padding:6px 10px;"><strong style="flex:1;">${esc(p.title)}</strong>
+      ${p.kind === 'minor' ? '<span class="pill pill-warn">Minor</span>' : p.kind === 'major' ? '<span class="pill pill-bad">Major</span>' : ''}
       <span class="muted small">${esc(p.subject)}${p.dueDate ? ' · due ' + esc(p.dueDate) : ''}</span></div>`).join('') : '';
   $('#saBody').innerHTML = d.subjects.length ? d.subjects.map((s) => `<tr><td>${esc(s.subject)}</td>
     <td><span class="pill ${s.total && s.done >= s.total ? 'pill-good' : 'pill-warn'}">${s.done}/${s.total}</span></td>
@@ -2586,7 +2810,11 @@ async function loadProgressClass() {
   const d = await api(`/api/progress/class?program=${encodeURIComponent(program)}&branch=${encodeURIComponent(branch)}&semester=${semester}&section=${encodeURIComponent(section)}`);
   $('#pgNote').innerHTML = `AY ${esc(d.academicYear)} · <strong>Entry-only</strong> — system calculate nahi karta. Jo exam entries Marks Entry me hain (ST-1, MST-1, Internal…) wahi yahan dikhti hain. College apna internal khud calculate karke "Internal" exam entry daalti hai.`;
   if (!d.rows.length) { $('#pgBody').innerHTML = '<div class="card"><p class="muted">Is class me koi active student nahi mila.</p></div>'; return; }
-  $('#pgBody').innerHTML = `<div class="card"><div class="table-wrap"><table>
+  $('#pgBody').innerHTML = `<div class="card"><div class="card-head no-print" style="gap:10px;flex-wrap:wrap;">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <button class="btn btn-primary btn-sm" id="sprSendAll">📩 SPR → Saare Parents (1-click)</button>
+      <span class="muted small">Exam ke baad ek click — har parent ko attendance + marks + warning letter</span></div></div>
+    <div class="table-wrap"><table>
     <thead><tr><th>Roll</th><th>Name</th>${d.subjects.map((s) => `<th>${esc(s)}</th>`).join('')}<th>Att%</th><th>Result</th><th class="no-print"></th></tr></thead>
     <tbody>${d.rows.map((r) => `<tr>
       <td>${esc(r.rollNo || '—')}</td><td style="text-align:left;">${esc(r.name)}</td>
@@ -2596,6 +2824,17 @@ async function loadProgressClass() {
       <td class="table-actions no-print"><button class="btn btn-ghost btn-sm" data-pgd="${r.id}">📋 Detail</button></td></tr>`).join('')}</tbody></table></div>
     <p class="muted small" style="margin-top:8px;">Har cell me: marks entries (exam: score/max) · 📚 assignments submitted · attendance %.</p></div>`;
   $('#pgBody').querySelectorAll('[data-pgd]').forEach((b) => b.addEventListener('click', safe(() => showProgressStudent(b.dataset.pgd))));
+  /* v112: SPR one-click → poore class ke parents */
+  const sprBtn = $('#sprSendAll');
+  if (sprBtn) sprBtn.addEventListener('click', safe(async () => {
+    if (!confirm('Poore class ke sabhi parents ko SPR bhej dein? (attendance + marks + low-attendance warning letter)\n\nJinke parent linked nahi hain unki list response me milegi.')) return;
+    sprBtn.disabled = true; sprBtn.textContent = '⏳ Bhej rahe hain…';
+    try {
+      const r = await api('/api/spr/send', { method: 'POST', body: JSON.stringify({ program, branch, semester, section }) });
+      toast(r.message);
+      sprBtn.textContent = '✅ Bhej diya'; setTimeout(() => { sprBtn.disabled = false; sprBtn.textContent = '📩 SPR → Saare Parents (1-click)'; }, 2500);
+    } catch (e) { sprBtn.disabled = false; sprBtn.textContent = '📩 SPR → Saare Parents (1-click)'; throw e; }
+  }));
 }
 async function showProgressStudent(id) {
   const d = await api(`/api/progress/student?studentId=${encodeURIComponent(id)}`);
@@ -2605,6 +2844,7 @@ async function showProgressStudent(id) {
   host.innerHTML = `<div class="card"><div class="card-head"><h2>${esc(st.name)} <span class="muted small">${esc(st.rollNo || '')} · ${esc(st.program)}${st.branch && st.branch !== 'General' ? ' · ' + esc(st.branch) : ''} · Sem ${st.semester}${st.section ? ' · ' + esc(st.section) : ''}${st.batch ? ' · Batch ' + esc(st.batch) : ''}</span></h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">
       <button class="btn btn-primary btn-sm" id="pgrSet">🎓 Set SGPA/CGPA</button>
+      <button class="btn btn-ghost btn-sm" id="pgrSpr">📩 SPR → Parent</button>
       <button class="btn btn-ghost btn-sm" id="pgrClose">Close</button></div></div>
     <p class="muted small">AY ${esc(d.academicYear)} · Overall attendance: <strong>${row.att.pct}%</strong> (${row.att.attended}/${row.att.total})</p>
     ${d.subjects.map((s) => {
@@ -2621,6 +2861,11 @@ async function showProgressStudent(id) {
       <div style="margin-top:6px;">${row.results.length ? row.results.map((r) => `<span class="pill pill-soft">Sem ${r.semester}: SGPA ${r.sgpa ?? '—'} · CGPA ${r.cgpa ?? '—'}${r.remark ? ' · ' + esc(r.remark) : ''}</span>`).join(' ') : '<span class="muted small">Not entered yet.</span>'}</div></div></div>`;
   host.scrollIntoView({ behavior: 'smooth', block: 'start' });
   $('#pgrClose').addEventListener('click', () => { host.innerHTML = ''; });
+  $('#pgrSpr').addEventListener('click', safe(async () => {
+    if (!confirm(`${st.name} ke parent ko SPR bhejein?`)) return;
+    const r = await api('/api/spr/send', { method: 'POST', body: JSON.stringify({ studentId: st.id }) });
+    toast(r.message);
+  }));
   $('#pgrSet').addEventListener('click', safe(async () => {
     const sem = prompt(`Semester (1-${(PROGRAMS[st.program] || {}).sems || 8}):`, st.semester || 1); if (sem === null) return;
     const sgpa = prompt('SGPA (0-10, khaali = skip):', ''); if (sgpa === null) return;
