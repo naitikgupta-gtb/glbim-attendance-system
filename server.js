@@ -736,7 +736,7 @@ app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res
   /* v116: UPSERT RE-IMPORT — purane import/template se Father's Name, Mother's Name, Parent Phone/Email
      kai students me khaali reh gaye the. Ab same Excel DOBARA import karo to existing students UPDATE
      hote hain (no duplicate, no naya username), sirf naye roll wale insert hote hain. Match: roll_no → username. */
-  const exStudents = await sql`SELECT id, username, roll_no, father_name, mother_name, guardian_phone, guardian_email, email FROM users WHERE role = 'student'`;
+  const exStudents = await sql`SELECT id, username, roll_no, father_name, mother_name, guardian_phone, guardian_email, email, extra FROM users WHERE role = 'student'`;
   const byRoll = new Map(), byUn = new Map();
   for (const st of exStudents) {
     const rl = String(st.roll_no || '').trim();
@@ -787,7 +787,11 @@ app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res
       /* v116: EXISTING student match? roll_no → username. Mila to UPDATE, naya nahi banayenge. */
       const match = (roll && byRoll.get(roll)) || byUn.get(un) || null;
       if (match) {
-        updateRows.push({ id: match.id, name, fatherName: String(s.fatherName || '').trim(), motherName: String(s.motherName || '').trim(), guardianPhone: gp, guardianEmail: ge, email: String(s.email || '').trim(), program, branch, semester: sem, section: sec });
+        /* v118: re-import me EXTRA columns bhi merge — purane extra + naye extra (naye overwrite) */
+        let oldEx = {}; try { oldEx = JSON.parse(match.extra || '{}'); } catch {}
+        const newEx = (s.extra && typeof s.extra === 'object') ? s.extra : {};
+        const mergedExtra = Object.keys(newEx).length ? JSON.stringify({ ...oldEx, ...newEx }) : '';
+        updateRows.push({ id: match.id, name, fatherName: String(s.fatherName || '').trim(), motherName: String(s.motherName || '').trim(), guardianPhone: gp, guardianEmail: ge, email: String(s.email || '').trim(), program, branch, semester: sem, section: sec, extra: mergedExtra });
         if ((gp || ge || pu) && !hasParent.has(match.id)) parentQueue.push({ studentId: match.id, ward: name, phone: gp, email: ge, wantUser: pu, wantPw: String(s.parentPassword || '').trim() });
         updated++;
         continue;
@@ -817,8 +821,8 @@ app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res
      data overwrite NAHI hota. unnest arrays se 50 rows ek hi round-trip me (Supabase fast). */
   for (let i = 0; i < updateRows.length; i += 50) {
     const part = updateRows.slice(i, i + 50);
-    await sql`UPDATE users SET name = d.nm, father_name = COALESCE(NULLIF(d.fn, ''), users.father_name), mother_name = COALESCE(NULLIF(d.mn, ''), users.mother_name), guardian_phone = COALESCE(NULLIF(d.gp, ''), users.guardian_phone), guardian_email = COALESCE(NULLIF(d.ge, ''), users.guardian_email), email = COALESCE(NULLIF(d.em, ''), users.email), program = d.pg, branch = d.br, semester = d.sm, section = d.sc
-      FROM (SELECT * FROM unnest(${part.map((r) => r.id)}::text[], ${part.map((r) => r.name)}::text[], ${part.map((r) => r.fatherName)}::text[], ${part.map((r) => r.motherName)}::text[], ${part.map((r) => r.guardianPhone)}::text[], ${part.map((r) => r.guardianEmail)}::text[], ${part.map((r) => r.email)}::text[], ${part.map((r) => r.program)}::text[], ${part.map((r) => r.branch)}::text[], ${part.map((r) => r.semester)}::int[], ${part.map((r) => r.section)}::text[]) AS t(id, nm, fn, mn, gp, ge, em, pg, br, sm, sc)) AS d
+    await sql`UPDATE users SET name = d.nm, father_name = COALESCE(NULLIF(d.fn, ''), users.father_name), mother_name = COALESCE(NULLIF(d.mn, ''), users.mother_name), guardian_phone = COALESCE(NULLIF(d.gp, ''), users.guardian_phone), guardian_email = COALESCE(NULLIF(d.ge, ''), users.guardian_email), email = COALESCE(NULLIF(d.em, ''), users.email), program = d.pg, branch = d.br, semester = d.sm, section = d.sc, extra = CASE WHEN d.ex = '' THEN users.extra ELSE d.ex END
+      FROM (SELECT * FROM unnest(${part.map((r) => r.id)}::text[], ${part.map((r) => r.name)}::text[], ${part.map((r) => r.fatherName)}::text[], ${part.map((r) => r.motherName)}::text[], ${part.map((r) => r.guardianPhone)}::text[], ${part.map((r) => r.guardianEmail)}::text[], ${part.map((r) => r.email)}::text[], ${part.map((r) => r.program)}::text[], ${part.map((r) => r.branch)}::text[], ${part.map((r) => r.semester)}::int[], ${part.map((r) => r.section)}::text[], ${part.map((r) => r.extra)}::text[]) AS t(id, nm, fn, mn, gp, ge, em, pg, br, sm, sc, ex)) AS d
       WHERE users.id = d.id`;
   }
   /* v115: parent accounts chunked insert — student ke theek baad, same bulk call me */
@@ -1210,7 +1214,7 @@ app.get('/api/reports/class-data', requireAuth, requireRole('teacher', 'admin'),
   const conds = [sql`u.role = 'student'`, isActiveUser('u.status'), sql`u.program = ${program}`, sql`u.semester = ${semester}`];
   if (branch) conds.push(sql`u.branch = ${branch}`);
   if (section) conds.push(sql`u.section = ${section}`);
-  const students = await sql`SELECT id, name, roll_no AS "rollNo", father_name AS "fatherName", mother_name AS "motherName", guardian_phone AS "parentPhone", section, username FROM users u WHERE ${sql.join(conds, sql` AND `)} ORDER BY name`;
+  const students = await sql`SELECT id, name, roll_no AS "rollNo", father_name AS "fatherName", mother_name AS "motherName", guardian_phone AS "parentPhone", section, username, extra FROM users u WHERE ${sql.join(conds, sql` AND `)} ORDER BY name`;
   const out = { students, marks: [], att: {}, asgn: {}, threshold: await getThreshold(), scheme: await getInternalScheme(), subjects: [] };
   if (!students.length) return res.json(out);
   const idList = sql.join(students.map((s) => s.id), sql`, `);

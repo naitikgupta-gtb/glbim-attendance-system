@@ -428,7 +428,9 @@ async function uploadFilesToServer(fileList, statusSel) {
 }
 
 /* ================= Excel helpers ================= */
-const normKeys = (r) => { const o = {}; Object.keys(r || {}).forEach((k) => { o[String(k).toLowerCase().replace(/[\s_]/g, '')] = String(r[k] ?? '').trim(); }); return o; };
+/* v118: normKeys ab SAB non-alphanumeric hataata hai (apostrophe, dot, hyphen, bracket) —
+   "Father's Name" → fathersname, "Admission No." → admissionno, "Roll-No" → rollno — sab match. */
+const normKeys = (r) => { const o = {}; Object.keys(r || {}).forEach((k) => { o[String(k).toLowerCase().replace(/[^a-z0-9]/g, '')] = String(r[k] ?? '').trim(); }); return o; };
 function parseExcelOrCSV(file) {
   return new Promise((resolve, reject) => {
     if (/\.xlsx$|\.xls$/i.test(file.name)) {
@@ -438,7 +440,8 @@ function parseExcelOrCSV(file) {
         try {
           const wb = XLSX.read(new Uint8Array(reader.result), { type: 'array' });
           const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false });
-          resolve(rows.map(normKeys));
+          /* v118: ORIGINAL headers rakho ("Father's Name" jaisa) — matching mapImportRows khud normalize karke karta hai */
+          resolve(rows.map((o) => { const c = {}; Object.keys(o || {}).forEach((k) => { c[String(k).trim()] = String(o[k] ?? '').trim(); }); return c; }));
         } catch (e) { reject(e); }
       };
       reader.onerror = () => reject(new Error('File read fail.'));
@@ -447,13 +450,15 @@ function parseExcelOrCSV(file) {
       file.text().then((text) => {
         const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && l.replace(/,/g, '').trim());
         const parseLine = (line) => { const out = []; let cur = '', q = false; for (const ch of line) { if (ch === '"') { q = !q; continue; } if (ch === ',' && !q) { out.push(cur); cur = ''; continue; } cur += ch; } out.push(cur); return out.map((s) => s.trim()); };
-        let header = lines.length ? parseLine(lines[0]).map((h) => h.toLowerCase().replace(/[\s_]/g, '')) : [];
+        /* v118: CSV me bhi original header text rakho — detection normalized pe, keys raw */
+        const rawHead = lines.length ? parseLine(lines[0]) : [];
+        let normHead = rawHead.map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
         let start = 1;
-        if (!header.includes('name') || !header.includes('username')) { header = ['name','rollno','program','branch','semester','section','email','username','password']; start = 0; }
+        if (!normHead.includes('name') || !normHead.includes('username')) { rawHead.length = 0; rawHead.push('Role','Name','Roll No','Program','Branch','Semester','Section','Email','Username','Password'); normHead = rawHead.map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, '')); start = 0; }
         const rows = [];
         for (let i = start; i < lines.length; i++) {
           const cells = parseLine(lines[i]); const o = {};
-          header.forEach((h, j) => { o[h] = cells[j] || ''; });
+          rawHead.forEach((h, j) => { o[h] = cells[j] || ''; });
           rows.push(o);
         }
         resolve(rows);
@@ -1776,6 +1781,18 @@ const IMPORT_MAP = {
   parentpassword: 'parentPassword', parentpass: 'parentPassword', parentpwd: 'parentPassword',
   role: 'role', usertype: 'role',
   subjects: 'subjects', subject: 'subjects', subjectstaught: 'subjects',
+  /* v118: teacher ki file me header koi bhi ho — aur bhi variants auto-match */
+  studentid: 'rollNo', studentcode: 'rollNo', regdno: 'rollNo', regnum: 'rollNo', regnumber: 'rollNo', universityroll: 'rollNo', universityregno: 'rollNo',
+  student: 'name', nameofstudent: 'name', nameofcandidate: 'name', candidatename: 'name', wardname: 'name',
+  phno: 'guardianPhone', mobileno: 'guardianPhone', whatsappno: 'guardianPhone', whatsappnumber: 'guardianPhone', parentno: 'guardianPhone', parentnumber: 'guardianPhone', parentsphone: 'guardianPhone', parentphoneno: 'guardianPhone', parentcontactnumber: 'guardianPhone', guardianno: 'guardianPhone', guardiannumber: 'guardianPhone', guardianphoneno: 'guardianPhone', guardiancontact: 'guardianPhone', guardiancontactno: 'guardianPhone', motherphone: 'guardianPhone', mothermobile: 'guardianPhone', mothersphone: 'guardianPhone', mothersmobile: 'guardianPhone', mothercontact: 'guardianPhone', fathercontact: 'guardianPhone', fathercontactno: 'guardianPhone', telephone: 'guardianPhone', telephoneno: 'guardianPhone', phone1: 'guardianPhone',
+  emailaddress: 'email', mailid: 'email', mailid2: 'email', gmail: 'email', mail2: 'email',
+  parentmail: 'guardianEmail', parentemailid: 'guardianEmail', guardianmail: 'guardianEmail', guardianemailid: 'guardianEmail', fathermail: 'guardianEmail', fatheremailid: 'guardianEmail',
+  currentsemester: 'semester', semister: 'semester',
+  sectionname: 'section', programname: 'program', coursename: 'program',
+  login: 'username', loginname: 'username', userlogin: 'username',
+  userpassword: 'password', loginpassword: 'password',
+  subjectlist: 'subjects', subjectsassigned: 'subjects',
+  parentuserid: 'parentUsername', parentaccount: 'parentUsername',
 };
 const IMPORT_LABELS = { rollNo: 'Admission/Roll No', name: 'Name', fatherName: "Father's Name", motherName: "Mother's Name", guardianPhone: 'Parent Phone', guardianEmail: 'Parent Email', email: 'Email', program: 'Program', branch: 'Branch', semester: 'Semester', section: 'Section', batch: 'Batch', username: 'Username', password: 'Password', role: 'Role', subjects: 'Subjects', parentUsername: 'Parent Username', parentPassword: 'Parent Password' };
 function mapImportRows(raw) {
@@ -1784,9 +1801,12 @@ function mapImportRows(raw) {
     const out = {}; const ex = {};
     for (const k of Object.keys(o)) {
       const v = String(o[k] ?? '').trim();
-      const target = IMPORT_MAP[k];
+      /* v118: matching ke liye header FULLY normalize (apostrophe/dot/hyphen sab out),
+         par EXTRA column original header naam ke saath save hota hai ("Father's Name" jaisa dikhe) */
+      const nk = String(k).toLowerCase().replace(/[^a-z0-9]/g, '');
+      const target = IMPORT_MAP[nk];
       if (target) { matched.set(target, IMPORT_LABELS[target] || target); if (!out[target]) out[target] = v; }
-      else if (v) { ex[k] = v; extras.add(k); }
+      else if (v) { ex[String(k).trim()] = v; extras.add(String(k).trim()); }
     }
     if (Object.keys(ex).length) out.extra = ex;
     return out;
@@ -1823,11 +1843,12 @@ async function bulkImportTeachers() {
   let raw;
   try { raw = await parseExcelOrCSV(f); }
   catch (e) { return toast('File read fail: ' + e.message, 'error'); }
-  const teachers = raw
-    .map((o) => ({ role: 'teacher', name: o.name || '', program: o.program || '', branch: o.branch || '', email: o.email || '', username: o.username || o.user || '', password: o.password || o.pass || '', subjects: o.subjects || '' }))
-    .filter((s) => s.name || s.username || s.password);
-  if (!teachers.length) return toast('File me koi valid teacher row nahi mili.', 'error');
-  if (!confirm(`${teachers.length} teachers import karna hai. Continue?`)) return;
+  /* v118: teacher import ab SAME smart mapper use karta hai — column order/naam kuch bhi ho, auto-match;
+     unknown columns extra me save. Role har row pe teacher force hota hai. */
+  const m = mapImportRows(raw);
+  const teachers = m.rows.map((o) => ({ ...o, role: 'teacher' })).filter((s) => s.name || s.username || s.password);
+  if (!teachers.length) return toast('File me koi valid teacher row nahi mili (name/username/password check karo).', 'error');
+  if (!confirm(`${teachers.length} teachers import karna hai.\n\nAuto-matched columns: ${m.matched.join(', ') || 'koi nahi'}${m.extras.length ? `\nExtra columns (ye bhi save hongi): ${m.extras.join(', ')}` : ''}\nMissing username/password auto-generate honge. Continue?`)) return;
   const res = await api('/api/users/bulk', { method:'POST', body: JSON.stringify({ students: teachers }) });
   $('#tBulkResult').innerHTML = `<strong>${esc(res.message)}</strong>` + (res.errors.length ? `<br/>Errors:<br/>${res.errors.map(esc).join('<br/>')}` : '');
   toast(res.message, res.added ? 'success' : 'error');
@@ -2727,7 +2748,10 @@ async function loadRbData() {
   const d = await api(`/api/reports/class-data?${qs}`);
   if (!d.students.length) { $('#rbBuilder').hidden = true; $('#rbPreview').hidden = true; return toast('Is class me students nahi mile.', 'error'); }
   rememberClass($('#rbProgram').value, $('#rbBranch').value, $('#rbSem').value, $('#rbSec').value);
-  state.rb = { data: d, cols: new Set(['rollNo', 'name', 'fatherName']) };
+  /* v118: extra import columns ka union — report builder me "Extra" group ban ke dikhega (print + CSV me aayenge) */
+  const extraKeys = new Set();
+  for (const st of d.students) { let ex = {}; try { ex = JSON.parse(st.extra || '{}'); } catch {} Object.keys(ex).forEach((k) => { if (String(ex[k] ?? '').trim() !== '') extraKeys.add(k); }); }
+  state.rb = { data: d, cols: new Set(['rollNo', 'name', 'fatherName']), extraKeys: [...extraKeys].sort() };
   $('#rbNote').textContent = `${d.students.length} students · ${d.subjects.length} subjects with marks · threshold ${d.threshold}%`;
   renderRbCols();
   $('#rbBuilder').hidden = false;
@@ -2752,6 +2776,8 @@ function rbColDefs() {
     for (const ex of exams) defs.push({ key: `exam>>${sub}>>${ex}`, label: `${sub} · ${ex}`, group: sub });
     defs.push({ key: `asgn>>${sub}`, label: `${sub} · Asgn done`, group: sub });
   }
+  /* v118: Excel import ke extra columns — unka original header naam hi label */
+  for (const k of state.rb.extraKeys || []) defs.push({ key: `extra>>${k}`, label: k, group: 'Extra (Import)' });
   return defs;
 }
 function renderRbCols() {
@@ -2784,6 +2810,7 @@ function rbCell(st, key) {
   if (key === 'parentPhone') return String(st.parentPhone || '');
   if (key === 'section') return String(st.section || '');
   if (key === 'attOverall') { const a = d.att[st.id]; return a && a.total ? `${Math.round((a.attended / a.total) * 100)}%` : '—'; }
+  if (key.startsWith('extra>>')) { let ex = {}; try { ex = JSON.parse(st.extra || '{}'); } catch {} const v = ex[key.slice(8)]; return (v === undefined || v === '' ? '—' : String(v)); }
   const parts = key.split('>>');
   if (parts[0] === 'att') { const rd = rbRowData(st, parts[1]); return rd.attPct ? `${rd.attPct}%` : '—'; }
   if (parts[0] === 'int') { const rd = rbRowData(st, parts[1]); return fmtMark(computeInternal(d.scheme, rd).total); }
