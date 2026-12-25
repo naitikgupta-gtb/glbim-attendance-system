@@ -1243,7 +1243,10 @@ teacher: {
           <input type="file" id="mkFile" class="input" style="max-width:260px;" accept=".xlsx,.xls,.csv" />
           <button class="btn btn-ghost btn-sm" id="mkImport">📥 Import scores from file</button></div>
         <div id="mkList" class="student-list"></div>
-        <button class="btn btn-primary" id="mkSave" style="margin-top:14px;">💾 ${t('save')} Marks</button></div>`,
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px;">
+          <button class="btn btn-primary" id="mkSave">💾 ${t('save')} Marks</button>
+          <button class="btn btn-ghost" id="mkPush" title="Is class ke sab parents ko WhatsApp + email + inbox alert">📩 Push to Parents</button></div>
+        <small class="hint" id="mkWaHint" style="display:block;margin-top:8px;"></small></div>`,
     init: () => {
       const picker = wireProgramPicker($('#mkProgram'), $('#mkBranch'), $('#mkSem'), '');
       const lc = lastClass(); /* v110: last used class restore */
@@ -1251,6 +1254,8 @@ teacher: {
       if (lc.section) $('#mkSec').value = lc.section;
       $('#mkLoad').addEventListener('click', safe(loadMarksRoster));
       $('#mkSave').addEventListener('click', safe(saveMarks));
+      $('#mkPush').addEventListener('click', safe(pushMarksParents)); /* v117 */
+      api('/api/notify/status').then((s) => { const el = $('#mkWaHint'); if (el) el.textContent = s.whatsapp ? 'Parent alerts live: WhatsApp + email + inbox — Save ke baad 📩 Push dabao.' : 'Parent alerts abhi inbox + email mode me hain — WhatsApp live karne ke liye admin WHATSAPP_TOKEN/WHATSAPP_PHONE_ID env me set kare.'; }).catch(() => {});
       $('#mkTemplate').addEventListener('click', downloadMarksTemplate);
       $('#mkImport').addEventListener('click', safe(importMarksFile));
     },
@@ -2479,8 +2484,18 @@ async function saveMarks() {
     subject: $('#mkSubject').value.trim(), exam: $('#mkExam').value.trim(), max: Number($('#mkMax').value), entries }) });
   toast(res.message);
 }
-
-/* ================= v113: DYNAMIC INTERNAL MARKS (client engine) ================= */
+/* v117: saved marks ko parents ko push karo — WhatsApp (agar live) + email + parent inbox */
+async function pushMarksParents() {
+  const subject = $('#mkSubject').value.trim(), exam = $('#mkExam').value.trim();
+  if (!subject || !exam) return toast('Subject + exam pehle bharo, phir push karo.', 'error');
+  if (!confirm(`Push ${subject} · ${exam} marks to all parents of this class?\n\nHar student ke parent ko WhatsApp (agar live) + email + inbox alert jayega.`)) return;
+  const btn = $('#mkPush'); btn.disabled = true;
+  try {
+    const res = await api('/api/marks/push', { method:'POST', body: JSON.stringify({ subject, exam, program: $('#mkProgram').value, branch: $('#mkBranch').value, semester: Number($('#mkSem').value), section: $('#mkSec').value }) });
+    toast(res.message || `Pushed to ${res.notified} parents.`, 'success');
+  } catch (e) { toast(e.message || 'Push fail hua.', 'error'); }
+  btn.disabled = false;
+}
 const normExamKey = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const findMark = (arr, label) => (arr || []).find((m) => normExamKey(m.exam) === normExamKey(label));
 const fmtMark = (x) => { const n = Math.round(Number(x) * 10) / 10; return Number.isFinite(n) ? String(n) : '—'; };
@@ -3220,7 +3235,7 @@ async function loadPnotifs() {
   const badge = $('#pnUnread'); if (badge) badge.textContent = items.length ? `${unread} unread · ${items.length} total` : 'Koi notification nahi';
   host.innerHTML = items.length ? items.map((n) => `
     <div class="card dwr-card" style="margin-bottom:10px;${n.seen ? '' : 'border-left:4px solid #c0121f;'}">
-      <div class="card-head"><h2>${n.kind === 'spr' ? '🎓' : '📩'} ${esc(n.title)}</h2>
+      <div class="card-head"><h2>${n.kind === 'spr' ? '🎓' : n.kind === 'marks' ? '📝' : '📩'} ${esc(n.title)}</h2>
         <span class="muted small">${n.studentName ? esc(n.studentName) + ' · ' : ''}${(n.created_at || '').slice(0, 10)}${n.seen ? '' : ' · <strong>NEW</strong>'}</span></div>
       <div style="white-space:pre-wrap;line-height:1.55;background:var(--bg);padding:12px;border-radius:10px;">${esc(n.body)}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">

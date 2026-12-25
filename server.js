@@ -88,6 +88,35 @@ async function sendMail(to, subject, text) {
   try { await mailer.sendMail({ from: MAIL_FROM, to, subject, text }); return true; }
   catch (e) { console.error(`  📧 send fail (${to}):`, e.message); return false; }
 }
+
+/* ---------------- v117: WhatsApp Cloud API (Meta) — parent alerts ab sach me WhatsApp pe ----------------
+   Env: WHATSAPP_TOKEN (Meta permanent token), WHATSAPP_PHONE_ID (phone number id), WHATSAPP_CC (default 91)
+   Set nahi ho to alerts inbox + email mode me chalte hain (kuch bhi break nahi hota, bas live delivery off). */
+const WA_CC = String(process.env.WHATSAPP_CC || '91').replace(/\D/g, '');
+const waConfigured = () => !!(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_ID);
+function normalizeWaPhone(p) {
+  let d = String(p || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.length === 10) return WA_CC + d;                            /* 9876543210 → 919876543210 */
+  if (d.length === 11 && d[0] === '0') return WA_CC + d.slice(1);   /* 09876543210 → 919876543210 */
+  return d;                                                          /* already international */
+}
+async function sendWhatsApp(toPhone, text) {
+  if (!waConfigured()) return 'off';
+  const to = normalizeWaPhone(toPhone);
+  if (!to) return 'no-phone';
+  try {
+    const r = await fetch(`https://graph.facebook.com/v19.0/${process.env.WHATSAPP_PHONE_ID}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { preview_url: false, body: String(text || '').slice(0, 4096) } }),
+    });
+    if (r.ok) return 'sent';
+    const err = await r.text().catch(() => '');
+    console.log(`  ⚠️ WhatsApp fail (${to}): HTTP ${r.status} ${String(err).slice(0, 160)}`);
+    return 'failed';
+  } catch (e) { console.log('  ⚠️ WhatsApp error:', e.message); return 'failed'; }
+}
 function haversine(lat1, lng1, lat2, lng2) {
   const R = 6371000, r = Math.PI / 180;
   const a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lng2 - lng1) * r / 2) ** 2;
@@ -163,6 +192,9 @@ const MIGRATIONS = [
   `CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, name TEXT DEFAULT '', mime TEXT DEFAULT '', size INTEGER DEFAULT 0, data BYTEA, by TEXT DEFAULT '', created_at TEXT)`,
   `ALTER TABLE notes ADD COLUMN IF NOT EXISTS files TEXT DEFAULT '[]'`,
   `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS files TEXT DEFAULT '[]'`,
+  /* v117: har pnotif pe out-delivery status (sent|failed|off|no-phone) — admin baad me audit kar sake */
+  `ALTER TABLE pnotifs ADD COLUMN IF NOT EXISTS wa_status TEXT DEFAULT ''`,
+  `ALTER TABLE pnotifs ADD COLUMN IF NOT EXISTS em_status TEXT DEFAULT ''`,
 ];
 
 let readyPromise = null;
@@ -382,6 +414,28 @@ function buildAbsentMsg(stu, cls, lectureNo) {
   return `Dear Parent,\n\nThis is to inform you that your ward Admission No: ${stu.roll_no || stu.username} was absent on ${fmtDmy(cls.date)} for the ${cl} class.\n\nThe scheduled lecture was ${cl}, Lecture No. ${lectureNo}.\n\nWe kindly request you to ensure that your ward attends classes regularly to maintain academic progress and attendance requirements.\n\nRegards,\nAcademic Affairs,\n${INSTITUTE_NAME}`;
 }
 
+/* v117: Marks alert — teacher "Push to Parents" dabata hai to har student ka result parent ko */
+function buildMarksMsg(stu, m) {
+  const line = [];
+  line.push('Dear Parent,');
+  line.push('');
+  const ward = `${stu.name ? `your ward ${stu.name} ` : 'your ward '}(Admission No: ${stu.roll_no || stu.username})`;
+  if (m.status === 'absent') line.push(`This is to inform you that ${ward} was marked ABSENT in the ${m.exam} examination of ${m.subject}.`);
+  else if (m.status === 'debarred') line.push(`This is to inform you that ${ward} was DEBARRED from the ${m.exam} examination of ${m.subject}.`);
+  else line.push(`This is to inform you that ${ward} has scored ${m.score} out of ${m.max} marks in the ${m.exam} examination of ${m.subject}.`);
+  line.push('');
+  line.push(`Subject: ${m.subject}`);
+  line.push(`Examination: ${m.exam}`);
+  line.push(`Marks: ${m.status === 'scored' ? `${m.score} / ${m.max}` : String(m.status).toUpperCase()}`);
+  line.push('');
+  line.push('Kindly review the performance and guide your ward for the upcoming examinations.');
+  line.push('');
+  line.push('Regards,');
+  line.push('Academic Affairs,');
+  line.push(INSTITUTE_NAME);
+  return line.join('\n');
+}
+
 /* SPR message — exam ke baad parent ko one-click report (official letter style) */
 function buildSprMsg(stu, data, threshold) {
   const rows = data.rows || [];
@@ -424,14 +478,18 @@ function buildSprMsg(stu, data, threshold) {
   return line.join('\n');
 }
 
-/* Parent lookup + pnotif insert. Returns count of parents notified. */
+/* Parent lookup + pnotif insert + WhatsApp + email. Returns count of parents notified.
+   v117: WhatsApp student ke guardian_phone pe jata hai (parent wahi banda hai) — ek call per student,
+   email har parent row pe. Delivery status pnotifs.wa_status / em_status me save hota hai. */
 async function notifyParentsOf(studentId, kind, title, body) {
   const parents = await sql`SELECT * FROM users WHERE role = 'parent' AND parent_of = ${studentId}`;
+  if (!parents.length) return 0;
+  const stu = (await sql`SELECT email, guardian_email, guardian_phone FROM users WHERE id = ${studentId}`)[0] || {};
+  const waStatus = await sendWhatsApp(stu.guardian_phone, `${title}\n\n${body}`);
   for (const p of parents) {
-    await sql`INSERT INTO pnotifs (parent_id, student_id, kind, title, body, seen, created_at) VALUES (${p.id}, ${studentId}, ${kind}, ${title}, ${body}, 0, ${nowISO()})`;
-    const stu = (await sql`SELECT email, guardian_email FROM users WHERE id = ${studentId}`)[0];
-    const to = p.email || (stu && stu.guardian_email) || (stu && stu.email) || '';
-    await sendMail(to, title, body);
+    const to = p.email || stu.guardian_email || stu.email || '';
+    const emOk = await sendMail(to, title, body);
+    await sql`INSERT INTO pnotifs (parent_id, student_id, kind, title, body, seen, created_at, wa_status, em_status) VALUES (${p.id}, ${studentId}, ${kind}, ${title}, ${body}, 0, ${nowISO()}, ${waStatus}, ${emOk ? 'sent' : (to ? 'failed' : 'off')})`;
   }
   return parents.length;
 }
@@ -1042,6 +1100,30 @@ app.post('/api/marks/bulk', requireAuth, requireRole('teacher', 'admin'), H(asyn
   await addAudit('MARKS', req.user.username, `${subject} ${exam} (${n})`);
   res.json({ ok: true, message: `${n} marks saved for ${subject} · ${exam}.` });
 }));
+/* v117: saved marks parents ko push karo — WhatsApp (Meta Cloud API) + email + parent inbox.
+   Class filters waise hi: khaali = wildcard (saari sections). */
+app.post('/api/marks/push', requireAuth, requireRole('teacher', 'admin'), H(async (req, res) => {
+  const b = req.body || {};
+  const subject = String(b.subject || '').trim(), exam = String(b.exam || '').trim();
+  if (!subject || !exam) return res.status(400).json({ error: 'Subject + exam required.' });
+  const conds = [sql`m.subject = ${subject}`, sql`m.exam = ${exam}`];
+  if (b.program) conds.push(sql`u.program = ${String(b.program)}`);
+  if (b.branch) conds.push(sql`u.branch = ${String(b.branch)}`);
+  if (b.semester) conds.push(sql`u.semester = ${Number(b.semester)}`);
+  if (b.section) conds.push(sql`u.section = ${String(b.section).toUpperCase()}`);
+  const rows = await sql`SELECT m.student_id, m.score, m.max, m.status, u.name, u.roll_no, u.username FROM marks m JOIN users u ON u.id = m.student_id WHERE ${sql.join(conds, sql` AND `)}`;
+  if (!rows.length) return res.status(404).json({ error: 'Is class + exam ke marks nahi mile — pehle Save Marks karo.' });
+  let notified = 0;
+  for (let i = 0; i < rows.length; i += 8) {                       /* 8 parallel — Meta rate-limit safe, 60-student class ~4s */
+    const part = rows.slice(i, i + 8);
+    const counts = await Promise.all(part.map((m) => notifyParentsOf(m.student_id, 'marks', `Marks Alert · ${subject} · ${exam}`, buildMarksMsg({ name: m.name, roll_no: m.roll_no, username: m.username }, m))));
+    notified += counts.reduce((a, x) => a + x, 0);
+  }
+  await addAudit('MARKS_PUSH', req.user.username, `${subject} ${exam} → ${notified} parents (${rows.length} students)`);
+  const mode = waConfigured() ? 'WhatsApp + email + inbox' : 'inbox + email (WhatsApp live karne ke liye admin WHATSAPP_TOKEN/WHATSAPP_PHONE_ID env me set kare)';
+  res.json({ ok: true, message: `📩 ${notified} parents ko ${subject} · ${exam} ka marks alert chala (${mode}).`, notified, students: rows.length, whatsapp: waConfigured() });
+}));
+app.get('/api/notify/status', requireAuth, H(async (req, res) => res.json({ whatsapp: waConfigured(), email: !!mailer, cc: WA_CC })));
 app.get('/api/marks/mine', requireAuth, requireRole('student'), H(async (req, res) => {
   res.json({ items: await sql`SELECT subject, exam, score, max, status, ts FROM marks WHERE student_id = ${req.user.id} ORDER BY subject, exam` });
 }));
@@ -2053,6 +2135,7 @@ app.use((err, req, res, next) => {
       console.log('  🎓 GLBIM Attendance v9.3 — Production Edition');
       console.log(`  ➜  http://localhost:${port}`);
       console.log('  💾 DB: PERSISTENT (cloud) · 👑 Role promote/demote active');
+      console.log(`  💬 WhatsApp: ${waConfigured() ? `LIVE (phone ${process.env.WHATSAPP_PHONE_ID})` : 'off — alerts inbox+email mode (WHATSAPP_TOKEN/WHATSAPP_PHONE_ID env se live)'} · 📧 Email: ${mailer ? 'SMTP ready' : 'off (console hook)'}`);
       console.log('──────────────────────────────────────────────');
     });
     server.on('error', (err) => {
