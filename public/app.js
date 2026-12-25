@@ -96,7 +96,7 @@ setTheme(localStorage.getItem('ams_theme') ? localStorage.getItem('ams_theme') =
 const state = {
   token: localStorage.getItem('ams_token') || null, user: null, roster: [], marks: new Map(),
   section: null, focusIdx: 0, smSession: null, smTimer: null, smRotTimer: null,
-  voiceOn: false, settings: { threshold: 75 }, sections: ['A', 'B', 'C'],
+  voiceOn: false, settings: { threshold: 75 }, sections: ['A', 'B', 'C'], branches: null,
   lang: localStorage.getItem('ams_lang') || 'en',
   smStream: null,
 };
@@ -284,6 +284,8 @@ async function startApp() {
     state.settings = await api('/api/settings');
     const secs = state.settings && state.settings.sections;
     if (Array.isArray(secs) && secs.length) state.sections = secs;
+    /* v116: dynamic branches load */
+    if (state.settings.branches) state.branches = state.settings.branches;
   } catch {}
   $('#avatar').textContent = state.user.name.charAt(0).toUpperCase();
   $('#userName').textContent = state.user.name;
@@ -349,7 +351,8 @@ async function renderAnnouncements() {
 /* ================= pickers & utils ================= */
 function wireProgramPicker(pSel, bSel, sSel, semPrefix = 'Sem ') {
   const fillBranches = () => {
-    const bs = PROGRAMS[pSel.value].branches;
+    /* v116: branches ab dynamic — admin panel se set (state.branches), default PROGRAMS fallback */
+    const bs = progBranches(pSel.value);
     bSel.innerHTML = bs.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
     bSel.disabled = bs.length === 1;
     fillSems();
@@ -357,8 +360,10 @@ function wireProgramPicker(pSel, bSel, sSel, semPrefix = 'Sem ') {
   const fillSems = () => { if (!sSel) return; const n = PROGRAMS[pSel.value].sems; sSel.innerHTML = Array.from({length:n},(_,i)=>`<option value="${i+1}">${semPrefix}${i+1}</option>`).join(''); };
   pSel.addEventListener('change', fillBranches);
   if (sSel) bSel.addEventListener('change', fillSems);
-  return { set(p, b, s) { pSel.value = PROGRAMS[p] ? p : 'BCA'; fillBranches(); if (b && PROGRAMS[pSel.value].branches.includes(b)) bSel.value = b; fillSems(); if (sSel && s && Number(s) <= PROGRAMS[pSel.value].sems) sSel.value = String(Number(s)); } };
+  return { set(p, b, s) { pSel.value = PROGRAMS[p] ? p : 'BCA'; fillBranches(); if (b && progBranches(pSel.value).includes(b)) bSel.value = b; fillSems(); if (sSel && s && Number(s) <= PROGRAMS[pSel.value].sems) sSel.value = String(Number(s)); } };
 }
+/* v116: per-program branch list — admin custom → PROGRAMS default fallback */
+const progBranches = (p) => (state.branches && Array.isArray(state.branches[p]) && state.branches[p].length) ? state.branches[p] : ((PROGRAMS[p] || { branches: ['General'] }).branches);
 const secOptions = (all) => (all ? '<option value="">All Sections</option>' : '<option value="">No Section</option>') +
   (Array.isArray(state.sections) && state.sections.length ? state.sections : ['A','B','C']).map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
 /* v110: last-class memory — teacher/admin ka last used class (program·branch·sem·section) yaad rehta hai.
@@ -375,6 +380,52 @@ function wireSearch(inputSel, tbodySel) {
 }
 const abbr = (s) => s === 'present' ? 'P' : s === 'late' ? 'L' : s === 'absent' ? 'A' : '·';
 const cellCls = (s) => s === 'present' ? 'pill-good' : s === 'late' ? 'pill-warn' : s === 'absent' ? 'pill-bad' : '';
+
+/* ================= v116: file attach utils (notes/assignments) — 512MB-safe =================
+   Problem: teacher PURA ppt/pdf/photo share karna chahte hain, DB free tier 512MB hai.
+   Solution: images canvas-se compress (90% chhoti), har file 8MB cap, 420MB quota guard,
+   admin panel me live storage meter. Bada PDF ho to Drive link note me paste karne ka hint. */
+const fmtSize = (b) => (Number(b) || 0) >= 1048576 ? ((Number(b) / 1048576).toFixed(1) + ' MB') : (Math.max(1, Math.round((Number(b) || 0) / 1024)) + ' KB');
+const fileIcon = (mime, name) => {
+  const m = String(mime || ''), n = String(name || '').toLowerCase();
+  if (/pdf/.test(m) || n.endsWith('.pdf')) return '📕';
+  if (/^image\//.test(m)) return '🖼️';
+  if (/ppt|presentation/.test(m) || /\.pptx?$/.test(n)) return '📊';
+  if (/word|document/.test(m) || /\.docx?$/.test(n)) return '📝';
+  if (/video/.test(m)) return '🎬';
+  return '📄';
+};
+const fileChipHtml = (f) => `<a class="btn btn-ghost btn-sm" style="text-decoration:none;" href="/api/files/${encodeURIComponent(f.id)}" target="_blank" rel="noopener" title="${esc(f.name || '')} — tap karke kholo/download karo">${fileIcon(f.mime, f.name)} ${esc((f.name || 'file').length > 34 ? (f.name || 'file').slice(0, 34) + '…' : (f.name || 'file'))} <span class="muted small">(${fmtSize(f.size)})</span></a>`;
+async function fileToB64(file) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(file); });
+}
+async function compressImageFile(file) {
+  /* phone photos 3-8MB aate hain — max 1600px JPEG q0.72 → ~150-300KB */
+  if (!/^image\//.test(file.type) || /gif|svg/.test(file.type)) return file;
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+    const max = 1600, sc = Math.min(1, max / Math.max(img.width || 1, img.height || 1));
+    const c = document.createElement('canvas'); c.width = Math.round((img.width || 1) * sc); c.height = Math.round((img.height || 1) * sc);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.72));
+    URL.revokeObjectURL(img.src);
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch { return file; }
+}
+async function uploadFilesToServer(fileList, statusSel) {
+  const out = [];
+  for (let i = 0; i < fileList.length; i++) {
+    let f = fileList[i];
+    f = await compressImageFile(f);
+    if (f.size > 8 * 1024 * 1024) throw new Error(`${f.name} — 8MB se bada hai. Chhota version banao ya Google Drive link use karo.`);
+    if (statusSel) { const el = $(statusSel); if (el) el.textContent = `⏳ Uploading ${i + 1}/${fileList.length}: ${f.name}…`; }
+    const r = await api('/api/files', { method: 'POST', body: JSON.stringify({ name: f.name, mime: f.type || 'application/octet-stream', dataB64: await fileToB64(f) }) });
+    out.push({ id: r.id, name: r.name, mime: r.mime, size: r.size });
+  }
+  if (statusSel) { const el = $(statusSel); if (el) el.textContent = ''; }
+  return out;
+}
 
 /* ================= Excel helpers ================= */
 const normKeys = (r) => { const o = {}; Object.keys(r || {}).forEach((k) => { o[String(k).toLowerCase().replace(/[\s_]/g, '')] = String(r[k] ?? '').trim(); }); return o; };
@@ -453,7 +504,7 @@ const internalSheetView = {
   init: () => {
     const picker = wireProgramPicker($('#inProgram'), $('#inBranch'), $('#inSem'), '');
     const lc = lastClass();
-    picker.set(lc.program || state.user.program || Object.keys(PROGRAMS)[0], lc.branch || state.user.branch || ((PROGRAMS[lc.program || state.user.program] || {}).branches || ['General'])[0], lc.semester || 1);
+    picker.set(lc.program || state.user.program || Object.keys(PROGRAMS)[0], lc.branch || state.user.branch || progBranches(lc.program || state.user.program || Object.keys(PROGRAMS)[0])[0], lc.semester || 1);
     if (lc.section) $('#inSec').value = lc.section;
     $('#inLoad').addEventListener('click', safe(loadInternalSheet));
     $('#inSave').addEventListener('click', safe(saveInternalComponents));
@@ -565,7 +616,7 @@ const rbView = {
   init: () => {
     const picker = wireProgramPicker($('#rbProgram'), $('#rbBranch'), $('#rbSem'), '');
     const lc = lastClass();
-    picker.set(lc.program || state.user.program || Object.keys(PROGRAMS)[0], lc.branch || state.user.branch || ((PROGRAMS[lc.program || state.user.program] || {}).branches || ['General'])[0], lc.semester || 1);
+    picker.set(lc.program || state.user.program || Object.keys(PROGRAMS)[0], lc.branch || state.user.branch || progBranches(lc.program || state.user.program || Object.keys(PROGRAMS)[0])[0], lc.semester || 1);
     if (lc.section) $('#rbSec').value = lc.section;
     $('#rbLoad').addEventListener('click', safe(loadRbData));
     $('#rbFilter').addEventListener('change', () => { $('#rbCustomWrap').style.display = $('#rbFilter').value === 'custom' ? '' : 'none'; renderRbTable(); });
@@ -628,6 +679,9 @@ admin: {
               <button class="btn btn-ghost" id="backupBtn">⬇️ Backup</button>
               <button class="btn btn-danger" id="restoreBtn">📤 Restore</button></div>
             <p class="rail-hint">Rollover se pehle ek backup zaroor le lo.</p></div>
+          <div class="card"><h2>📦 File Storage</h2>
+            <div class="rail-row"><div id="storageMeter" class="muted small">Loading…</div></div>
+            <p class="rail-hint">Notes/assignments attachments — images auto-compress (~90% chhoti), 8MB/file cap.</p></div>
         </div>
       </div>
       <div class="card"><h2>System Settings</h2>
@@ -647,6 +701,19 @@ admin: {
             <span class="muted small" id="secCurrent"></span>
           </div>
           <p class="muted small" style="margin-top:6px;">Sab dropdowns me apply hoga. Uppercase auto.</p>
+        </div>
+        <div style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--border-strong);">
+          <label style="display:block;font-size:.8rem;font-weight:600;margin-bottom:6px;">🧭 Branches (per program, comma-separated — bilkul sections jaisa)</label>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+            <strong class="small" style="min-width:46px;">BCA:</strong>
+            <input class="input" id="setBrBCA" style="max-width:420px;" placeholder="e.g. General, AIML, DS, Web Development" />
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <strong class="small" style="min-width:46px;">BBA:</strong>
+            <input class="input" id="setBrBBA" style="max-width:420px;" placeholder="e.g. General, Finance, Marketing" />
+            <button class="btn btn-primary btn-sm" id="brSave">Save Branches</button>
+          </div>
+          <p class="muted small" style="margin-top:6px;">CCS University pattern: BCA me 3rd sem se AIML / DS / Web Development — jo naam yahan likhoge wahi har dropdown + import me chalega. Import me unknown branch auto pehli branch pe set hoti hai.</p>
         </div>
         </div>
         <div>
@@ -692,6 +759,21 @@ admin: {
         $('#secCurrent').textContent = `Current: ${r.sections.join(', ')}`;
         toast(r.message);
       }));
+      /* v116: dynamic branches — BCA/BBA per-program editable */
+      const bset = (state.settings && state.settings.branches) || {};
+      $('#setBrBCA').value = (bset.BCA || ['General']).join(', ');
+      $('#setBrBBA').value = (bset.BBA || ['General']).join(', ');
+      $('#brSave').addEventListener('click', safe(async () => {
+        const parse = (v) => v.split(',').map((x) => x.trim()).filter(Boolean);
+        const r = await api('/api/admin/branches', { method:'PUT', body: JSON.stringify({ BCA: parse($('#setBrBCA').value), BBA: parse($('#setBrBBA').value) }) });
+        state.settings.branches = r.branches; state.branches = r.branches;
+        toast(r.message);
+      }));
+      /* v116: file storage meter */
+      api('/api/admin/storage').then((st) => {
+        const pct = Math.min(100, Math.round((st.usedMB / st.capMB) * 100));
+        $('#storageMeter').innerHTML = `<strong>${st.usedMB} MB</strong> / ${st.capMB} MB · ${st.files} files${pct > 70 ? ' · <strong style="color:var(--red)">70%+ — Supabase Storage upgrade socho</strong>' : ''}`;
+      }).catch(() => {});
       /* v9.1: AY + DWR config + internal weights */
       const st = state.settings || {};
       $('#setAY').value = st.academicYear || '';
@@ -854,6 +936,23 @@ admin: {
   },
   timetable: {
     html: () => `
+      <div class="card">
+        <div class="card-head"><h2>⚡ Weekly Grid — Fast Entry</h2><span class="badge-soft">Poora week ek screen pe</span></div>
+        <p class="muted small" style="margin-bottom:8px;">Class chuno → grid me subject + teacher bharo → <strong>Save Week</strong> (ek click, poora week replace). Same roz ka schedule? <strong>Copy Mon→All</strong> dabao. 48 form bharna khatam!</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
+          <select class="input" id="gtProgram" style="max-width:130px;">${Object.keys(PROGRAMS).map((p)=>`<option>${p}</option>`).join('')}</select>
+          <select class="input" id="gtBranch" style="max-width:200px;"></select>
+          <select class="input" id="gtSem" style="max-width:90px;"></select>
+          <select class="input" id="gtSec" style="max-width:110px;"><option value="">No Sec</option>${secOptions()}</select>
+          <button class="btn btn-ghost btn-sm" id="gtLoad">🔄 Load</button>
+          <button class="btn btn-ghost btn-sm" id="gtCopyMon">📋 Copy Mon→All</button>
+          <button class="btn btn-ghost btn-sm" id="gtClear">🧹 Clear</button>
+          <button class="btn btn-primary btn-sm" id="gtSave">💾 Save Week</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table id="gtTable" style="border-collapse:collapse;width:100%;"></table>
+        </div>
+      </div>
       <div class="card"><h2>Add Class Slot</h2>
         <form id="ttForm" class="form-grid">
           <label>${t('program')}<select class="input" id="ttProgram">${Object.keys(PROGRAMS).map((p)=>`<option>${p}</option>`).join('')}</select></label>
@@ -887,6 +986,42 @@ admin: {
       ['vtProgram','vtBranch','vtSem','vtSec'].forEach((id) => $('#' + id).addEventListener('change', () => loadAdminTimetable()));
       const { users } = await api('/api/users?role=teacher');
       $('#ttTeacher').innerHTML = '<option value="">TBA</option>' + users.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
+      /* v116: WEEKLY GRID — poora week ek table me, 1 click save */
+      const gPicker = wireProgramPicker($('#gtProgram'), $('#gtBranch'), $('#gtSem'));
+      gPicker.set('BCA', 'General', 3);
+      const tOpts = '<option value="">TBA</option>' + users.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
+      const buildGT = () => {
+        $('#gtTable').innerHTML = `<tr><th class="muted small" style="padding:4px 6px;border-bottom:2px solid var(--border-strong);text-align:left;">P</th>${DAYS.map((d) => `<th class="small" style="padding:4px 6px;border-bottom:2px solid var(--border-strong);text-align:left;">${d.slice(0,3)}</th>`).join('')}</tr>` +
+          [1,2,3,4,5,6,7,8].map((p) => `<tr><th class="muted small" style="padding:3px 6px;">P${p}</th>${DAYS.map((d) => `<td style="padding:3px;"><div style="display:flex;flex-direction:column;gap:3px;min-width:108px;">
+            <input class="input" style="padding:4px 8px;font-size:.8rem;" data-gs="${d}|${p}" placeholder="Subject" />
+            <select class="input" style="padding:3px 5px;font-size:.72rem;" data-gt="${d}|${p}">${tOpts}</select>
+          </div></td>`).join('')}</tr>`).join('');
+      };
+      buildGT();
+      const gtCell = (k) => $(`[data-gs="${k}"]`);
+      const gtT = (k) => $(`[data-gt="${k}"]`);
+      const loadGT = async () => {
+        const { items } = await api(`/api/timetable?program=${encodeURIComponent($('#gtProgram').value)}&branch=${encodeURIComponent($('#gtBranch').value)}&semester=${$('#gtSem').value}&section=${encodeURIComponent($('#gtSec').value)}`);
+        for (const i of items) { const k = `${i.day}|${i.period}`; const se = gtCell(k), te = gtT(k); if (se) se.value = i.subject || ''; if (te) te.value = i.teacher_id || ''; }
+        toast(items.length ? `${items.length} slots load hue — grid me dikh rahe hain` : 'Is class ka week khaali hai — grid bhar ke Save Week dabao.', 'info');
+      };
+      $('#gtLoad').addEventListener('click', safe(loadGT));
+      $('#gtCopyMon').addEventListener('click', () => {
+        for (const p of [1,2,3,4,5,6,7,8]) {
+          const k0 = `Monday|${p}`;
+          for (const d of DAYS.slice(1)) { const se = gtCell(`${d}|${p}`), te = gtT(`${d}|${p}`); if (se) se.value = gtCell(k0).value; if (te) te.value = gtT(k0).value; }
+        }
+        toast('Monday ka schedule baaki dinon pe copy ho gaya — Save Week dabao.', 'info');
+      });
+      $('#gtClear').addEventListener('click', () => { $('#gtTable').querySelectorAll('[data-gs]').forEach((i) => { i.value = ''; }); $('#gtTable').querySelectorAll('[data-gt]').forEach((s) => { s.value = ''; }); });
+      $('#gtSave').addEventListener('click', safe(async () => {
+        const slots = [];
+        $('#gtTable').querySelectorAll('[data-gs]').forEach((i) => { if (i.value.trim()) slots.push({ day: i.dataset.gs.split('|')[0], period: Number(i.dataset.gs.split('|')[1]), subject: i.value.trim(), teacherId: gtT(i.dataset.gs).value || '' }); });
+        if (!slots.length) return toast('Grid khaali hai — pehle kuch subjects likho.', 'error');
+        const r = await api('/api/timetable/bulk', { method:'POST', body: JSON.stringify({ program: $('#gtProgram').value, branch: $('#gtBranch').value, semester: $('#gtSem').value, section: $('#gtSec').value, slots }) });
+        toast(r.message); loadAdminTimetable();
+      }));
+      ['gtProgram','gtBranch','gtSem','gtSec'].forEach((id) => $('#' + id).addEventListener('change', () => { $('#gtTable').querySelectorAll('[data-gs]').forEach((i) => { i.value = ''; }); $('#gtTable').querySelectorAll('[data-gt]').forEach((s) => { s.value = ''; }); }));
       $('#ttForm').addEventListener('submit', safe(async (e) => {
         e.preventDefault();
         await api('/api/timetable', { method:'POST', body: JSON.stringify({
@@ -1145,6 +1280,7 @@ teacher: {
               <label class="f"><span>Title <em>*</em></span><input class="input" id="asTitle" placeholder="e.g. Unit-2 Worksheet" /></label>
               <label class="f"><span>Unit (optional)</span><input class="input" id="asUnit" placeholder="e.g. Unit 2" /></label>
               <label class="f"><span>Due date</span><input class="input" type="date" id="asDue" /><small class="hint">Students ko deadline dikhegi</small></label>
+              <label class="f" style="grid-column:1/-1;"><span>📎 Pura assignment attach karo (PDF / image / worksheet — optional)</span><input class="input" type="file" id="asFiles" multiple accept="image/*,application/pdf,.ppt,.pptx,.doc,.docx" /><small class="hint">Assignment ka pura PDF/photo yahan — students panel me chip tap karke kholege. Har file max 8MB.</small></label>
             </div>
           </div>
           <div class="entry-actions">
@@ -1164,7 +1300,7 @@ teacher: {
       <div id="asManage"></div>`,
     init: () => {
       const picker = wireProgramPicker($('#asProgram'), $('#asBranch'), $('#asSem'), '');
-      picker.set(state.user.program || Object.keys(PROGRAMS)[0], ((PROGRAMS[state.user.program || Object.keys(PROGRAMS)[0]] || {}).branches || ['General'])[0], 1);
+      picker.set(state.user.program || Object.keys(PROGRAMS)[0], progBranches(state.user.program || Object.keys(PROGRAMS)[0])[0], 1);
       $('#asCreate').addEventListener('click', safe(createAssignment));
       document.querySelectorAll('[data-akind]').forEach((b) => b.addEventListener('click', () => { state.asnKind = b.dataset.akind; refresh(); }));
       return loadAssnList();
@@ -1191,10 +1327,11 @@ teacher: {
             <div class="entry-grid">
               <label class="f"><span>Title <em>*</em></span><input class="input" id="ntTitle" placeholder="e.g. Normalization — 1NF, 2NF explained" /></label>
               <label class="f" style="grid-column:1/-1;"><span>Notes <em>*</em></span><textarea class="input" id="ntContent" rows="7" placeholder="Aaj class me ye padhaya… (students absent wale bhi padh lenge)"></textarea><small class="hint">Plain text — WhatsApp jaisa. Absent students ke liye perfect.</small></label>
+              <label class="f" style="grid-column:1/-1;"><span>📎 Pura material attach karo (PPT / PDF / photos — optional)</span><input class="input" type="file" id="ntFiles" multiple accept="image/*,application/pdf,.ppt,.pptx,.doc,.docx,.txt" /><small class="hint">Class me jis PPT/PDF se padhaya wo yahan attach karo — students/parents direct kholege. Images auto-compress (~90% chhoti), har file max 8MB. Bada PDF ho to Google Drive link notes text me paste karo.</small></label>
             </div>
           </div>
           <div class="entry-actions">
-            <span class="spacer muted small">Student + Parent portal ke Notes tab me live dikhega</span>
+            <span class="spacer muted small" id="ntUpStatus">Student + Parent portal ke Notes tab me live dikhega</span>
             <button class="btn btn-primary" id="ntPublish">📖 Publish Notes</button>
           </div>
         </div></div>
@@ -1203,7 +1340,7 @@ teacher: {
     init: () => {
       const picker = wireProgramPicker($('#ntProgram'), $('#ntBranch'), $('#ntSem'), '');
       const lc = lastClass();
-      picker.set(lc.program || state.user.program || Object.keys(PROGRAMS)[0], lc.branch || state.user.branch || ((PROGRAMS[lc.program || state.user.program] || {}).branches || ['General'])[0], lc.semester || 1);
+      picker.set(lc.program || state.user.program || Object.keys(PROGRAMS)[0], lc.branch || state.user.branch || progBranches(lc.program || state.user.program || Object.keys(PROGRAMS)[0])[0], lc.semester || 1);
       if (lc.section) $('#ntSec').value = lc.section;
       $('#ntPublish').addEventListener('click', safe(createNote));
       return loadNotesList();
@@ -1661,12 +1798,13 @@ async function bulkImportStudents() {
   const students = m.rows.filter((s) => s.name || s.username || s.rollNo || (s.extra && Object.keys(s.extra).length));
   if (!students.length) return toast('File me koi data nahi mila (sirf khaali rows hain).', 'error');
   const tCount = students.filter((s) => String(s.role || '').toLowerCase() === 'teacher').length;
-  const msg = `${students.length} rows import (${students.length - tCount} students${tCount ? ` + ${tCount} teachers` : ''})\n\nAuto-matched columns: ${m.matched.join(', ') || 'koi nahi'}${m.extras.length ? `\nExtra columns (ye bhi sab save hongi): ${m.extras.join(', ')}` : ''}\n\nMissing username/password/semester/branch auto-generate ho jayenge — kuch bhi reject nahi hoga. Continue?`;
+  const msg = `${students.length} rows import (${students.length - tCount} students${tCount ? ` + ${tCount} teachers` : ''})\n\nAuto-matched columns: ${m.matched.join(', ') || 'koi nahi'}${m.extras.length ? `\nExtra columns (ye bhi sab save hongi): ${m.extras.join(', ')}` : ''}\n\nMissing username/password/semester/branch auto-generate ho jayenge — kuch bhi reject nahi hoga.\n⚠️ v116: Same roll/username wale EXISTING students UPDATE honge (Father's Name/Phone wapas fill) — duplicate NAHI banega. Continue?`;
   if (!confirm(msg)) return;
   const res = await api('/api/users/bulk', { method:'POST', body: JSON.stringify({ students }) });
   /* v115: parent credentials table — import ke baad seedha copy/share karne ke liye */
   const creds = (res.parentCreds || []).map((c) => `<tr><td>${esc(c.ward)}</td><td><code>${esc(c.username)}</code></td><td><code>${esc(c.password)}</code></td></tr>`).join('');
   $('#bulkResult').innerHTML = `<strong>${esc(res.message)}</strong>` +
+    (res.updated ? `<br/>✏️ <strong>${res.updated}</strong> existing students UPDATE hue — khaali Father's Name/Parent Phone ab bhar gaye (Custom Report Builder me dikhega)` : '') +
     (res.autoFixed ? `<br/>⚡ ${res.autoFixed} missing fields auto-fill hue` : '') +
     (res.parentsCreated ? `<br/>👨‍👩‍👧 ${res.parentsCreated} parent accounts auto-ban gaye (username = password, niche list hai):` +
       `<div class="table-wrap" style="margin-top:8px;max-height:260px;overflow-y:auto;"><table><thead><tr><th>Student</th><th>Parent Username</th><th>Password</th></tr></thead><tbody>${creds}</tbody></table></div>` : '') +
@@ -2188,6 +2326,10 @@ async function openSelfMark() {
       const canvas = $('#qrBox').querySelector('canvas') || (() => { const c = document.createElement('canvas'); $('#qrBox').appendChild(c); return c; })();
       await QRCode.toCanvas(canvas, `${location.origin}/?sm=${r.session}`, { width: 150, margin: 1 });
     } catch {}
+  } else {
+    /* v116: QR engine nahi mila — pehle unpkg CDN 404 tha (build/ path exist nahi karta), ab local vendor hai.
+       Ye fallback sirf tab dikhega jab script load hi na hui (rare). */
+    $('#qrBox').insertAdjacentHTML('beforeend', '<p class="muted small" style="color:#c0121f;">QR engine load nahi hua — page refresh karke dobara try karo. Session ID + code se self-mark abhi bhi chalega.</p>');
   }
   toast('Rotating QR ON — code har 30s badlega', 'info');
   const rotate = async () => {
@@ -2995,9 +3137,10 @@ async function loadChildAssn() {
   const done = d.subjects.reduce((a, s) => a + s.done, 0), tot = d.subjects.reduce((a, s) => a + s.total, 0);
   $('#paSum').textContent = (d.items.length || d.subjects.length) ? `AY ${d.academicYear} · total ${done}/${tot} submitted` : 'Abhi koi assignment nahi aayi.';
   $('#paPending').innerHTML = d.pending.length ? `<strong class="small">⏳ Pending (${d.pending.length}):</strong>` +
-    d.pending.slice(0, 8).map((p) => `<div class="tt-row" style="padding:6px 10px;"><strong style="flex:1;">${esc(p.title)}</strong>
+    d.pending.slice(0, 8).map((p) => `<div class="tt-row" style="padding:6px 10px;flex-wrap:wrap;"><strong style="flex:1;">${esc(p.title)}</strong>
       ${p.kind === 'minor' ? '<span class="pill pill-warn">Minor</span>' : p.kind === 'major' ? '<span class="pill pill-bad">Major</span>' : ''}
-      <span class="muted small">${esc(p.subject)}${p.dueDate ? ' · due ' + esc(p.dueDate) : ''}</span></div>`).join('') : '';
+      <span class="muted small">${esc(p.subject)}${p.dueDate ? ' · due ' + esc(p.dueDate) : ''}</span>
+      ${(p.files || []).length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;width:100%;margin-top:4px;">${p.files.map(fileChipHtml).join('')}</div>` : ''}</div>`).join('') : '';
   host.innerHTML = d.subjects.length ? d.subjects.map((s) => `<tr><td>${esc(s.subject)}</td>
     <td><span class="pill ${s.total && s.done >= s.total ? 'pill-good' : 'pill-warn'}">${s.done}/${s.total}</span></td>
     <td style="min-width:120px;"><div class="bar"><div class="bar-fill ${s.total && s.done >= s.total ? 'good' : ''}" style="width:${s.total ? Math.round((s.done / s.total) * 100) : 0}%"></div></div></td></tr>`).join('')
@@ -3020,7 +3163,9 @@ function renderNotesHTML(items) {
     <div class="card dwr-card" style="margin-bottom:10px;"><div class="card-head">
       <h2>${esc(n.title)}</h2>
       <span class="muted small">${esc(n.subject)}${n.section ? ' · Sec ' + esc(n.section) : ''} · ${esc(n.teacherName || '')} · ${(n.createdAt || '').slice(0, 10)}</span></div>
-      <div style="white-space:pre-wrap;line-height:1.6;">${esc(n.content || '(koi content nahi)')}</div>
+      ${n.content ? `<div style="white-space:pre-wrap;line-height:1.6;">${esc(n.content)}</div>` : ''}
+      ${(n.files || []).length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">${n.files.map(fileChipHtml).join('')}</div>` : ''}
+      ${!(n.files || []).length && !n.content ? '<div class="muted small">(koi content nahi)</div>' : ''}
       ${n.canDelete ? '<div style="margin-top:8px;"><button class="btn btn-danger btn-sm" data-ndel="' + n.id + '">🗑 Delete</button></div>' : ''}</div>`).join('');
 }
 async function loadMyNotes() {
@@ -3046,11 +3191,20 @@ async function loadNotesList() {
 }
 async function createNote() {
   const subject = $('#ntSubject').value.trim(), title = $('#ntTitle').value.trim(), content = $('#ntContent').value.trim();
-  if (!subject || !title || !content) return toast('Subject, title aur notes — teeno daalo.', 'error');
+  const fl = $('#ntFiles').files;
+  if (!subject || !title) return toast('Subject + title daalo.', 'error');
+  if (!content && !fl.length) return toast('Notes text likho YA kam se kam ek file attach karo — dono khaali nahi chalega.', 'error');
+  let meta = [];
+  if (fl.length) {
+    $('#ntPublish').disabled = true;
+    try { meta = await uploadFilesToServer(fl, '#ntUpStatus'); }
+    catch (e) { $('#ntPublish').disabled = false; return toast(e.message || 'File upload fail.', 'error'); }
+    $('#ntPublish').disabled = false;
+  }
   const r = await api('/api/notes', { method: 'POST', body: JSON.stringify({
     program: $('#ntProgram').value, branch: $('#ntBranch').value, semester: $('#ntSem').value, section: $('#ntSec').value,
-    subject, title, content }) });
-  toast(r.message); $('#ntTitle').value = ''; $('#ntContent').value = '';
+    subject, title, content, files: meta }) });
+  toast(r.message); $('#ntTitle').value = ''; $('#ntContent').value = ''; $('#ntFiles').value = '';
   loadNotesList();
 }
 
@@ -3306,6 +3460,7 @@ async function loadAssnList() {
     <div class="card dwr-card"><div class="card-head">
       <h2>${esc(a.subject)} — ${esc(a.title)}${kindPill(a.kind)}</h2>
       <span class="muted small">${a.unit ? esc(a.unit) + ' · ' : ''}${a.dueDate ? 'due ' + esc(a.dueDate) + ' · ' : ''}${esc(a.teacherName || '')}</span></div>
+      ${(a.files || []).length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">${a.files.map(fileChipHtml).join('')}</div>` : ''}
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
         <span class="pill ${a.strength && a.done >= a.strength ? 'pill-good' : 'pill-soft'}">📚 ${a.done}/${a.strength} submitted</span>
         <button class="btn btn-primary btn-sm" data-asub="${a.id}">✅ Mark submissions</button>
@@ -3320,11 +3475,19 @@ async function loadAssnList() {
 async function createAssignment() {
   const subject = $('#asSubject').value.trim(), title = $('#asTitle').value.trim();
   if (!subject || !title) return toast('Subject + title daalo.', 'error');
+  const fl = $('#asFiles').files;
+  let meta = [];
+  if (fl.length) {
+    $('#asCreate').disabled = true;
+    try { meta = await uploadFilesToServer(fl, '#ntUpStatus'); }
+    catch (e) { $('#asCreate').disabled = false; return toast(e.message || 'File upload fail.', 'error'); }
+    $('#asCreate').disabled = false;
+  }
   await api('/api/assignments', { method: 'POST', body: JSON.stringify({
     program: $('#asProgram').value, branch: $('#asBranch').value, semester: $('#asSem').value, section: $('#asSec').value,
-    subject, title, unit: $('#asUnit').value, dueDate: $('#asDue').value, kind: $('#asKind').value }) });
-  toast($('#asKind').value === 'minor' ? 'Minor Project created 🛠️' : $('#asKind').value === 'major' ? 'Major Project created 🏗️' : 'Assignment created 📚');
-  $('#asTitle').value = ''; $('#asUnit').value = ''; $('#asDue').value = '';
+    subject, title, unit: $('#asUnit').value, dueDate: $('#asDue').value, kind: $('#asKind').value, files: meta }) });
+  toast(($('#asKind').value === 'minor' ? 'Minor Project created 🛠️' : $('#asKind').value === 'major' ? 'Major Project created 🏗️' : 'Assignment created 📚') + (meta.length ? ` · ${meta.length} file attached` : ''));
+  $('#asTitle').value = ''; $('#asUnit').value = ''; $('#asDue').value = ''; $('#asFiles').value = '';
   loadAssnList();
 }
 async function manageAssnSubs(id) {
@@ -3353,9 +3516,10 @@ async function loadStudentAssn() {
   const done = d.subjects.reduce((a, s) => a + s.done, 0), tot = d.subjects.reduce((a, s) => a + s.total, 0);
   $('#saSum').textContent = d.items.length ? `AY ${d.academicYear} · total ${done}/${tot} submitted` : 'Abhi koi assignment nahi aayi.';
   $('#saPending').innerHTML = d.pending.length ? `<strong class="small">⏳ Pending (${d.pending.length}):</strong>` +
-    d.pending.slice(0, 8).map((p) => `<div class="tt-row" style="padding:6px 10px;"><strong style="flex:1;">${esc(p.title)}</strong>
+    d.pending.slice(0, 8).map((p) => `<div class="tt-row" style="padding:6px 10px;flex-wrap:wrap;"><strong style="flex:1;">${esc(p.title)}</strong>
       ${p.kind === 'minor' ? '<span class="pill pill-warn">Minor</span>' : p.kind === 'major' ? '<span class="pill pill-bad">Major</span>' : ''}
-      <span class="muted small">${esc(p.subject)}${p.dueDate ? ' · due ' + esc(p.dueDate) : ''}</span></div>`).join('') : '';
+      <span class="muted small">${esc(p.subject)}${p.dueDate ? ' · due ' + esc(p.dueDate) : ''}</span>
+      ${(p.files || []).length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;width:100%;margin-top:4px;">${p.files.map(fileChipHtml).join('')}</div>` : ''}</div>`).join('') : '';
   $('#saBody').innerHTML = d.subjects.length ? d.subjects.map((s) => `<tr><td>${esc(s.subject)}</td>
     <td><span class="pill ${s.total && s.done >= s.total ? 'pill-good' : 'pill-warn'}">${s.done}/${s.total}</span></td>
     <td style="min-width:120px;"><div class="bar"><div class="bar-fill ${s.total && s.done >= s.total ? 'good' : ''}" style="width:${s.total ? Math.round((s.done / s.total) * 100) : 0}%"></div></div></td></tr>`).join('')

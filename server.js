@@ -47,7 +47,7 @@ const DEPTS_LABEL = Object.keys(PROGRAMS).join(' / ');
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '4mb' }));
+app.use(express.json({ limit: '14mb' })); /* v116: file upload (base64 ~1.33x inflate) — 8MB file ke liye */
 
 /* ---------------- security headers (zero-dependency) ---------------- */
 app.use((req, res, next) => {
@@ -158,6 +158,11 @@ const MIGRATIONS = [
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS extra TEXT DEFAULT '{}'`,
   /* v112: assignments me kind — assignment / minor project / major project tabs */
   `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS kind TEXT DEFAULT 'assignment'`,
+  /* v116: FILE STORAGE — notes/assignments me PPT/PDF/images attach. Free-tier 512MB DB ka dhyan:
+     images client-side compress (90% chhoti), per-file 8MB cap, 420MB quota guard + admin meter. */
+  `CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, name TEXT DEFAULT '', mime TEXT DEFAULT '', size INTEGER DEFAULT 0, data BYTEA, by TEXT DEFAULT '', created_at TEXT)`,
+  `ALTER TABLE notes ADD COLUMN IF NOT EXISTS files TEXT DEFAULT '[]'`,
+  `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS files TEXT DEFAULT '[]'`,
 ];
 
 let readyPromise = null;
@@ -238,6 +243,39 @@ async function saveSections(list) {
   if (!clean.length) throw new Error('Kam se kam ek section chahiye (comma-separated).');
   await sql`INSERT INTO settings (key, value) VALUES ('sections', ${JSON.stringify(clean)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
   return clean;
+}
+/* v116: DYNAMIC BRANCHES — admin panel se per-program branches set (sections jaisa hi).
+   GL Bajaj me CCS University syllabus: BCA me 3rd sem se AIML/DS/Web Development, BBA ke apne options.
+   Ab branches hardcode nahi — settings.branches JSON: {BCA:[...], BBA:[...]}.
+   Program ki custom list na ho to PROGRAMS default (General) use hota hai. */
+async function getBranches() {
+  const r = await sql`SELECT value FROM settings WHERE key = 'branches'`;
+  let custom = {};
+  try { custom = r.length ? JSON.parse(r[0].value || '{}') : {}; } catch { custom = {}; }
+  const out = {};
+  for (const p of Object.keys(PROGRAMS)) {
+    const c = Array.isArray(custom[p]) ? custom[p].map((x) => String(x).trim()).filter(Boolean) : [];
+    out[p] = c.length ? c : PROGRAMS[p].branches.slice();
+  }
+  return out;
+}
+async function saveBranches(body) {
+  const b = body || {};
+  const out = {};
+  for (const p of Object.keys(PROGRAMS)) {
+    if (b[p] === undefined) continue;
+    const arr = Array.isArray(b[p]) ? b[p] : String(b[p]).split(',');
+    const clean = [...new Set(arr.map((s) => String(s).trim()).filter((s) => s && s.length <= 40))].slice(0, 30);
+    if (!clean.length) throw new Error(`${p}: kam se kam ek branch chahiye (comma-separated).`);
+    out[p] = clean;
+  }
+  if (!Object.keys(out).length) throw new Error('Koi valid program nahi mila (BCA/BBA).');
+  /* merge — jo program body me nahi aaya uski existing custom value bani rahe */
+  const r = await sql`SELECT value FROM settings WHERE key = 'branches'`;
+  let cur = {}; try { cur = r.length ? JSON.parse(r[0].value || '{}') : {}; } catch { cur = {}; }
+  const merged = Object.assign({}, cur, out);
+  await sql`INSERT INTO settings (key, value) VALUES ('branches', ${JSON.stringify(merged)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+  return await getBranches();
 }
 /* v9.0: academic year (July session start) + DWR config helpers */
 function defaultAcademicYear() {
@@ -401,8 +439,8 @@ async function notifyParentsOf(studentId, kind, title, body) {
 /* ---------------- auth middleware ---------------- */
 /* v110: session 30 din + sliding renewal — jab tak user active hai, session kabhi expire nahi hoga
    (pehle 7 din hard expiry thi, teachers har hafta relogin kar rahe the) */
-const SESSION_DAYS = 30;
-const SESSION_RENEW_LEFT_MS = 15 * 86400000; /* <15 din bache to har request pe 30 din fresh */
+const SESSION_DAYS = 90;
+const SESSION_RENEW_LEFT_MS = 45 * 86400000; /* <45 din bache to har request pe 90 din fresh — v116: 'login expire kyu ho raha' complaint kill */
 const fails = new Map();
 async function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
@@ -526,7 +564,7 @@ app.post('/api/me/face', requireAuth, H(async (req, res) => {
 }));
 
 /* ================= SETTINGS & HOLIDAYS & SECTIONS ================= */
-app.get('/api/settings', requireAuth, H(async (req, res) => res.json({ threshold: await getThreshold(), sections: await getSections(), academicYear: await getAcademicYear(), dwr: await getDwrConfig() })));
+app.get('/api/settings', requireAuth, H(async (req, res) => res.json({ threshold: await getThreshold(), sections: await getSections(), branches: await getBranches(), academicYear: await getAcademicYear(), dwr: await getDwrConfig() })));
 app.patch('/api/admin/settings', requireAuth, requireRole('admin'), H(async (req, res) => {
   const t = Number((req.body || {}).threshold);
   if (!Number.isFinite(t) || t < 40 || t > 95) return res.status(400).json({ error: 'Threshold 40–95 ke beech rakho.' });
@@ -546,6 +584,15 @@ app.put('/api/admin/sections', requireAuth, requireRole('admin'), H(async (req, 
   const clean = await saveSections(list);
   await addAudit('SECTIONS', req.user.username, clean.join(', '));
   res.json({ ok: true, sections: clean, message: `Sections set: ${clean.join(', ')}` });
+}));
+/* v116: dynamic branches — admin panel se per-program (comma-separated) */
+app.put('/api/admin/branches', requireAuth, requireRole('admin'), H(async (req, res) => {
+  const b = req.body || {};
+  try {
+    const branches = await saveBranches(b);
+    await addAudit('BRANCHES', req.user.username, Object.keys(b).filter((p) => PROGRAMS[p]).map((p) => `${p}: ${Array.isArray(b[p]) ? b[p].join('/') : String(b[p] || '')}`).join(' | ').slice(0, 200));
+    res.json({ ok: true, branches, message: `Branches set: ${Object.keys(branches).map((p) => `${p} → ${branches[p].join(', ')}`).join(' · ')}` });
+  } catch (e) { return res.status(400).json({ error: e.message }); }
 }));
 app.get('/api/holidays', requireAuth, H(async (req, res) => res.json({ items: await sql`SELECT * FROM holidays ORDER BY date` })));
 app.post('/api/holidays', requireAuth, requireRole('admin'), H(async (req, res) => {
@@ -589,7 +636,9 @@ app.post('/api/users', requireAuth, requireRole('admin'), H(async (req, res) => 
   }
   if (!name || !program || !PROGRAMS[program]) return res.status(400).json({ error: 'Name aur valid program required.' });
   if (role === 'student') {
-    if (!PROGRAMS[program].branches.includes(branch)) return res.status(400).json({ error: 'Invalid branch.' });
+    /* v116: branches ab dynamic — admin panel se set hoti hain */
+    const brs = await getBranches();
+    if (!brs[program].includes(String(branch || '').trim())) return res.status(400).json({ error: 'Invalid branch. Admin panel me branches set karo.' });
     const s = Number(semester);
     if (!s || s < 1 || s > PROGRAMS[program].sems) return res.status(400).json({ error: `Semester 1–${PROGRAMS[program].sems}.` });
   }
@@ -622,10 +671,24 @@ app.post('/api/users', requireAuth, requireRole('admin'), H(async (req, res) => 
 app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res) => {
   const list = Array.isArray(req.body && req.body.students) ? req.body.students : [];
   if (!list.length) return res.status(400).json({ error: 'Koi row nahi mili.' });
-  let added = 0, skipped = 0, autoFixed = 0; const errors = []; const parentQueue = [];
+  let added = 0, updated = 0, skipped = 0, autoFixed = 0; const errors = []; const parentQueue = [];
   const defaultProgram = Object.keys(PROGRAMS)[0]; /* v112: BCA default */
   /* v113: saare existing usernames EK hi query me (users table chhoti hai) */
   const taken = new Set((await sql`SELECT username FROM users`).map((r) => String(r.username || '').toLowerCase()));
+  /* v116: UPSERT RE-IMPORT — purane import/template se Father's Name, Mother's Name, Parent Phone/Email
+     kai students me khaali reh gaye the. Ab same Excel DOBARA import karo to existing students UPDATE
+     hote hain (no duplicate, no naya username), sirf naye roll wale insert hote hain. Match: roll_no → username. */
+  const exStudents = await sql`SELECT id, username, roll_no, father_name, mother_name, guardian_phone, guardian_email, email FROM users WHERE role = 'student'`;
+  const byRoll = new Map(), byUn = new Map();
+  for (const st of exStudents) {
+    const rl = String(st.roll_no || '').trim();
+    if (rl && !byRoll.has(rl)) byRoll.set(rl, st);
+    byUn.set(String(st.username || '').toLowerCase(), st);
+  }
+  const hasParent = new Set((await sql`SELECT parent_of FROM users WHERE role = 'parent' AND parent_of IS NOT NULL AND parent_of <> ''`).map((r) => r.parent_of));
+  const updateRows = [];
+  /* v116: branches bhi ab dynamic — admin panel se set */
+  const branchMap = await getBranches();
   const teacherRows = [], studentRows = [];
   for (let i = 0; i < list.length; i++) {
     const s = list[i], row = i + 2;
@@ -657,16 +720,25 @@ app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res
       if (!program) { program = defaultProgram; autoFixed++; }
       const prog = PROGRAMS[program];
       let branch = String(s.branch || '').trim();
-      if (!prog.branches.includes(branch)) { branch = prog.branches[0]; autoFixed++; }
+      if (!(branchMap[program] || prog.branches).includes(branch)) { branch = (branchMap[program] || prog.branches)[0]; autoFixed++; }
       let sem = Number(s.semester);
       if (!sem || sem < 1 || sem > prog.sems) { sem = Math.min(Math.max(1, Math.floor(sem || 1)), prog.sems); autoFixed++; }
+      const sec = String(s.section || '').toUpperCase().slice(0, 5);
+      const gp = String(s.guardianPhone || '').trim().slice(0, 15), ge = String(s.guardianEmail || '').trim();
+      const pu = String(s.parentUsername || '').trim().toLowerCase();
+      /* v116: EXISTING student match? roll_no → username. Mila to UPDATE, naya nahi banayenge. */
+      const match = (roll && byRoll.get(roll)) || byUn.get(un) || null;
+      if (match) {
+        updateRows.push({ id: match.id, name, fatherName: String(s.fatherName || '').trim(), motherName: String(s.motherName || '').trim(), guardianPhone: gp, guardianEmail: ge, email: String(s.email || '').trim(), program, branch, semester: sem, section: sec });
+        if ((gp || ge || pu) && !hasParent.has(match.id)) parentQueue.push({ studentId: match.id, ward: name, phone: gp, email: ge, wantUser: pu, wantPw: String(s.parentPassword || '').trim() });
+        updated++;
+        continue;
+      }
       const sid = 'S' + Date.now().toString(36).toUpperCase() + i;
-      studentRows.push({ id: sid, name, un, hash, program, branch, semester: sem, section: String(s.section || '').toUpperCase().slice(0, 5), roll, email: String(s.email || '').trim(), fatherName: String(s.fatherName || '').trim(), motherName: String(s.motherName || '').trim(), guardianPhone: String(s.guardianPhone || '').trim().slice(0, 15), guardianEmail: String(s.guardianEmail || '').trim(), subjects: '[]', extraJson });
+      studentRows.push({ id: sid, name, un, hash, program, branch, semester: sem, section: sec, roll, email: String(s.email || '').trim(), fatherName: String(s.fatherName || '').trim(), motherName: String(s.motherName || '').trim(), guardianPhone: gp, guardianEmail: ge, subjects: '[]', extraJson });
       /* v115: PARENT AUTO-PROVISION — admin ki demand: "alag se parent ek-ek karke set nahi karna".
          Student import me hi Parent Phone/Email/Username columns se parent account AUTO-CREATE +
          bind ho jata hai. Username auto: p_<roll/username>, password = username (admin share karega). */
-      const gp = String(s.guardianPhone || '').trim().slice(0, 15), ge = String(s.guardianEmail || '').trim();
-      const pu = String(s.parentUsername || '').trim().toLowerCase();
       if (gp || ge || pu) parentQueue.push({ studentId: sid, ward: name, phone: gp, email: ge, wantUser: pu, wantPw: String(s.parentPassword || '').trim() });
     }
     added++;
@@ -683,6 +755,14 @@ app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res
   };
   await insertChunked(teacherRows.map((r) => ({ ...r, role: 'teacher' })));
   await insertChunked(studentRows.map((r) => ({ ...r, role: 'student' })));
+  /* v116: batch UPDATE re-imported students — COALESCE(NULLIF(x,'')) = khaali value aaye to existing
+     data overwrite NAHI hota. unnest arrays se 50 rows ek hi round-trip me (Supabase fast). */
+  for (let i = 0; i < updateRows.length; i += 50) {
+    const part = updateRows.slice(i, i + 50);
+    await sql`UPDATE users SET name = d.nm, father_name = COALESCE(NULLIF(d.fn, ''), users.father_name), mother_name = COALESCE(NULLIF(d.mn, ''), users.mother_name), guardian_phone = COALESCE(NULLIF(d.gp, ''), users.guardian_phone), guardian_email = COALESCE(NULLIF(d.ge, ''), users.guardian_email), email = COALESCE(NULLIF(d.em, ''), users.email), program = d.pg, branch = d.br, semester = d.sm, section = d.sc
+      FROM (SELECT * FROM unnest(${part.map((r) => r.id)}::text[], ${part.map((r) => r.name)}::text[], ${part.map((r) => r.fatherName)}::text[], ${part.map((r) => r.motherName)}::text[], ${part.map((r) => r.guardianPhone)}::text[], ${part.map((r) => r.guardianEmail)}::text[], ${part.map((r) => r.email)}::text[], ${part.map((r) => r.program)}::text[], ${part.map((r) => r.branch)}::text[], ${part.map((r) => r.semester)}::int[], ${part.map((r) => r.section)}::text[]) AS t(id, nm, fn, mn, gp, ge, em, pg, br, sm, sc)) AS d
+      WHERE users.id = d.id`;
+  }
   /* v115: parent accounts chunked insert — student ke theek baad, same bulk call me */
   let parentsCreated = 0; const parentCreds = [];
   const parentRows = [];
@@ -702,8 +782,8 @@ app.post('/api/users/bulk', requireAuth, requireRole('admin'), H(async (req, res
     await sql`INSERT INTO users (id, role, name, username, password_hash, email, parent_of, created_at)
       VALUES ${sql.join(part.map((r) => sql`(${r.id}, 'parent', ${r.name}, ${r.un}, ${r.hash}, ${r.email ?? ''}, ${r.parentOf}, ${nowISO()})`), sql`, `)}`;
   }
-  await addAudit('USER_BULK', req.user.username, `${added} added (${skipped} dup, ${errors.length} invalid, ${autoFixed} auto-filled, ${parentsCreated} parents)`);
-  res.json({ ok: true, added, skipped, skippedEmpty: 0, autoFixed, parentsCreated, parentCreds: parentCreds.slice(0, 200), errors: errors.slice(0, 15), message: `${added} import ho gaye${parentsCreated ? ` · ${parentsCreated} parent accounts bhi auto-create ✅` : ''}${skipped ? ` · ${skipped} duplicate skip` : ''} · ${autoFixed} missing fields auto-fill hue — koi row reject nahi hua ✅ (batch speed ⚡)` });
+  await addAudit('USER_BULK', req.user.username, `${added} added, ${updated} updated (${errors.length} invalid, ${autoFixed} auto-filled, ${parentsCreated} parents)`);
+  res.json({ ok: true, added, updated, skipped, skippedEmpty: 0, autoFixed, parentsCreated, parentCreds: parentCreds.slice(0, 200), errors: errors.slice(0, 15), message: `${added} naye import hue${updated ? ` · ${updated} existing students UPDATE hue (father/phone wapas aaye) ✅` : ''}${parentsCreated ? ` · ${parentsCreated} parent accounts auto-create ✅` : ''}${skipped ? ` · ${skipped} duplicate skip` : ''} · ${autoFixed} missing fields auto-fill — koi row reject nahi hua ✅ (batch speed ⚡)` });
 }));
 app.post('/api/admin/promote', requireAuth, requireRole('admin'), H(async (req, res) => {
   const program = String((req.body || {}).program || '');
@@ -851,6 +931,30 @@ app.post('/api/timetable', requireAuth, requireRole('admin'), H(async (req, res)
   await sql`INSERT INTO timetable (program, branch, semester, section, day, period, subject, teacher_id) VALUES (${program}, ${branch || ''}, ${Number(semester)}, ${String(section || '').toUpperCase()}, ${day}, ${p}, ${String(subject).trim()}, ${String(teacherId || '')})`;
   await addAudit('TT_ADD', req.user.username, `${program} sem${semester} ${day} P${p} ${subject}`);
   res.status(201).json({ ok: true });
+}));
+/* v116: WEEKLY GRID SAVE — admin ek baar me poora week save kare (48 alag form bharne ki jagah
+   ek grid + 1 click). Poora class-week REPLACE hota hai: purane slots delete, naye insert.
+   Body: { program, branch, semester, section, slots: [{day, period, subject, teacherId}] } */
+app.post('/api/timetable/bulk', requireAuth, requireRole('admin'), H(async (req, res) => {
+  const b = req.body || {};
+  const program = String(b.program || ''), branch = String(b.branch || ''), semester = Number(b.semester), section = String(b.section || '').toUpperCase();
+  if (!PROGRAMS[program] || !semester || semester < 1 || semester > PROGRAMS[program].sems) return res.status(400).json({ error: 'Invalid class (program/semester).' });
+  const raw = Array.isArray(b.slots) ? b.slots : [];
+  const clean = raw
+    .filter((s) => s && DAYS.includes(String(s.day)) && Number(s.period) >= 1 && Number(s.period) <= 8 && String(s.subject || '').trim())
+    .map((s) => ({ day: String(s.day), period: Number(s.period), subject: String(s.subject).trim().slice(0, 60), teacherId: String(s.teacherId || '') }));
+  const seen = new Set();
+  const dup = clean.filter((s) => { const k = `${s.day}|${s.period}`; if (seen.has(k)) return true; seen.add(k); return false; });
+  if (dup.length) return res.status(400).json({ error: 'Ek day-period me do slots hain — grid check karo.' });
+  await sql.begin(async (tx) => {
+    await tx`DELETE FROM timetable WHERE program = ${program} AND branch = ${branch} AND semester = ${semester} AND section = ${section}`;
+    for (let i = 0; i < clean.length; i += 50) {
+      const part = clean.slice(i, i + 50);
+      await tx`INSERT INTO timetable (program, branch, semester, section, day, period, subject, teacher_id) VALUES ${sql.join(part.map((s) => sql`(${program}, ${branch}, ${semester}, ${section}, ${s.day}, ${s.period}, ${s.subject}, ${s.teacherId})`), sql`, `)}`;
+    }
+  });
+  await addAudit('TT_BULK', req.user.username, `${program} ${branch} Sem${semester}${section ? ' Sec ' + section : ''} — ${clean.length} slots replaced`);
+  res.json({ ok: true, saved: clean.length, message: `Timetable save ✅ — ${clean.length} slots (poora week replace).` });
 }));
 app.patch('/api/timetable/:id', requireAuth, requireRole('admin'), H(async (req, res) => {
   await sql`UPDATE timetable SET teacher_id = ${String((req.body || {}).teacherId || '')} WHERE id = ${req.params.id}`;
@@ -1532,7 +1636,7 @@ app.get('/api/assignments', requireAuth, requireRole('teacher', 'admin'), H(asyn
     FROM assignments a LEFT JOIN users u ON u.id = a.teacher_id
     WHERE a.program = ${program} AND a.branch = ${branch} AND a.semester = ${semester} AND a.academic_year = ${ay}${secF}${kindF}
     ORDER BY a.subject, a.id DESC`;
-  res.json({ items: rows.map((r) => ({ id: Number(r.id), subject: r.subject, title: r.title, unit: r.unit || '', dueDate: r.due_date || '', teacherName: r.teacherName || '', done: r.done, strength: r.strength, kind: r.kind || 'assignment', createdAt: r.created_at })) });
+  res.json({ items: rows.map((r) => ({ id: Number(r.id), subject: r.subject, title: r.title, unit: r.unit || '', dueDate: r.due_date || '', teacherName: r.teacherName || '', done: r.done, strength: r.strength, kind: r.kind || 'assignment', files: parseFileMeta(r.files), createdAt: r.created_at })) });
 }));
 app.post('/api/assignments', requireAuth, requireRole('teacher', 'admin'), H(async (req, res) => {
   const b = req.body || {};
@@ -1542,14 +1646,16 @@ app.post('/api/assignments', requireAuth, requireRole('teacher', 'admin'), H(asy
   const unit = String(b.unit || '').trim().slice(0, 40);
   const kind = ['assignment', 'minor', 'major'].includes(String(b.kind)) ? String(b.kind) : 'assignment'; /* v112 */
   const due = /^\d{4}-\d{2}-\d{2}$/.test(String(b.dueDate || '')) ? String(b.dueDate) : '';
+  /* v116: attachment files (assignment ka PDF/image bhi share karo) */
+  const files = sanitizeFileMeta(b.files);
   if (!subject || !title || !program || !semester) return res.status(400).json({ error: 'Subject, title, program, semester required.' });
   const assigned = assignedSubjects(req.user);
   if (assigned.length && !assigned.includes(subject)) return res.status(403).json({ error: `"${subject}" tumhara subject nahi. Yours: ${assigned.join(', ')}.` });
   const ay = await getAcademicYear();
-  await sql`INSERT INTO assignments (subject, program, branch, semester, section, title, unit, due_date, teacher_id, academic_year, kind, created_at)
-    VALUES (${subject}, ${program}, ${branch}, ${semester}, ${section}, ${title.slice(0, 200)}, ${unit}, ${due}, ${req.user.id}, ${ay}, ${kind}, ${nowISO()})`;
-  await addAudit('ASSIGN_ADD', req.user.username, `${kind} ${subject}: ${title.slice(0, 60)}`);
-  res.status(201).json({ ok: true, message: kind === 'assignment' ? 'Assignment created 📚' : kind === 'minor' ? 'Minor Project created 🛠️' : 'Major Project created 🏗️' });
+  await sql`INSERT INTO assignments (subject, program, branch, semester, section, title, unit, due_date, teacher_id, academic_year, kind, files, created_at)
+    VALUES (${subject}, ${program}, ${branch}, ${semester}, ${section}, ${title.slice(0, 200)}, ${unit}, ${due}, ${req.user.id}, ${ay}, ${kind}, ${JSON.stringify(files)}, ${nowISO()})`;
+  await addAudit('ASSIGN_ADD', req.user.username, `${kind} ${subject}: ${title.slice(0, 60)}${files.length ? ` +${files.length} file` : ''}`);
+  res.status(201).json({ ok: true, message: (kind === 'assignment' ? 'Assignment created 📚' : kind === 'minor' ? 'Minor Project created 🛠️' : 'Major Project created 🏗️') + (files.length ? ` · ${files.length} file attached` : '') });
 }));
 app.delete('/api/assignments/:id', requireAuth, requireRole('teacher', 'admin'), H(async (req, res) => {
   const row = (await sql`SELECT * FROM assignments WHERE id = ${Number(req.params.id)}`)[0];
@@ -1557,6 +1663,7 @@ app.delete('/api/assignments/:id', requireAuth, requireRole('teacher', 'admin'),
   if (req.user.role !== 'admin' && row.teacher_id !== req.user.id) return res.status(403).json({ error: 'Sirf apne assignments delete kar sakte ho.' });
   await sql`DELETE FROM assignment_subs WHERE assignment_id = ${row.id}`;
   await sql`DELETE FROM assignments WHERE id = ${row.id}`;
+  for (const f of parseFileMeta(row.files)) { try { await sql`DELETE FROM files WHERE id = ${f.id}`; } catch {} } /* v116: storage cleanup */
   await addAudit('ASSIGN_DEL', req.user.username, `#${row.id}`);
   res.json({ ok: true, message: 'Assignment deleted.' });
 }));
@@ -1583,11 +1690,11 @@ app.post('/api/assignments/:id/submissions', requireAuth, requireRole('teacher',
 }));
 async function assignmentsFor(student) {
   const ay = await getAcademicYear();
-  const rows = await sql`SELECT a.id, a.subject, a.title, a.unit, a.due_date AS "dueDate", a.kind, sb.submitted, sb.submitted_at AS "submittedAt"
+  const rows = await sql`SELECT a.id, a.subject, a.title, a.unit, a.due_date AS "dueDate", a.kind, a.files, sb.submitted, sb.submitted_at AS "submittedAt"
     FROM assignments a LEFT JOIN assignment_subs sb ON sb.assignment_id = a.id AND sb.student_id = ${student.id}
     WHERE a.program = ${student.program} AND a.branch = ${student.branch || ''} AND a.semester = ${student.semester} AND a.section = ${student.section || ''} AND a.academic_year = ${ay}
     ORDER BY COALESCE(NULLIF(a.due_date, ''), '9999-12-31'), a.id DESC`;
-  const items = rows.map((r) => ({ id: Number(r.id), subject: r.subject, title: r.title, unit: r.unit || '', dueDate: r.dueDate || '', kind: r.kind || 'assignment', submitted: !!r.submitted, submittedAt: r.submittedAt || null }));
+  const items = rows.map((r) => ({ id: Number(r.id), subject: r.subject, title: r.title, unit: r.unit || '', dueDate: r.dueDate || '', kind: r.kind || 'assignment', files: parseFileMeta(r.files), submitted: !!r.submitted, submittedAt: r.submittedAt || null }));
   const bySub = new Map();
   for (const it of items) { const s = bySub.get(it.subject) || { subject: it.subject, done: 0, total: 0 }; s.total++; if (it.submitted) s.done++; bySub.set(it.subject, s); }
   return { academicYear: ay, items, subjects: [...bySub.values()], pending: items.filter((i) => !i.submitted) };
@@ -1614,29 +1721,69 @@ app.get('/api/notes', requireAuth, H(async (req, res) => {
   const rows = await sql`SELECT n.*, u.name AS "teacherName" FROM notes n LEFT JOIN users u ON u.id = n.teacher_id
     WHERE n.program = ${program} AND n.branch = ${branch || ''} AND n.semester = ${Number(semester)} AND n.academic_year = ${ay}${secF}
     ORDER BY n.id DESC LIMIT 200`;
-  res.json({ items: rows.map((r) => ({ id: Number(r.id), subject: r.subject, title: r.title, content: r.content || '', teacherName: r.teacherName || '', teacherId: r.teacher_id || '', section: r.section || '', createdAt: r.created_at })) });
+  res.json({ items: rows.map((r) => ({ id: Number(r.id), subject: r.subject, title: r.title, content: r.content || '', files: parseFileMeta(r.files), teacherName: r.teacherName || '', teacherId: r.teacher_id || '', section: r.section || '', createdAt: r.created_at })) });
 }));
 app.post('/api/notes', requireAuth, requireRole('teacher', 'admin'), H(async (req, res) => {
   const b = req.body || {};
   const subject = String(b.subject || '').trim(), title = String(b.title || '').trim(), content = String(b.content || '').trim().slice(0, 8000);
   const program = String(b.program || '').trim(), branch = String(b.branch || '').trim();
   const semester = Number(b.semester), section = String(b.section || '').trim().toUpperCase();
+  /* v116: attachment files — PPT/PDF/jo bhi class me use hua (images pehle hi compressed hongi) */
+  const files = sanitizeFileMeta(b.files);
   if (!subject || !title || !program || !semester) return res.status(400).json({ error: 'Subject, title, program, semester required.' });
+  if (!content && !files.length) return res.status(400).json({ error: 'Notes text likho YA kam se kam ek file attach karo.' });
   const assigned = assignedSubjects(req.user);
   if (assigned.length && !assigned.includes(subject)) return res.status(403).json({ error: `"${subject}" tumhara subject nahi. Yours: ${assigned.join(', ')}.` });
   const ay = await getAcademicYear();
-  await sql`INSERT INTO notes (subject, program, branch, semester, section, title, content, teacher_id, academic_year, created_at)
-    VALUES (${subject}, ${program}, ${branch}, ${semester}, ${section}, ${title.slice(0, 200)}, ${content}, ${req.user.id}, ${ay}, ${nowISO()})`;
-  await addAudit('NOTE_ADD', req.user.username, `${subject}: ${title.slice(0, 60)}`);
-  res.status(201).json({ ok: true, message: 'Notes publish ho gaye 📖 — students ko dikh jayenge.' });
+  await sql`INSERT INTO notes (subject, program, branch, semester, section, title, content, files, teacher_id, academic_year, created_at)
+    VALUES (${subject}, ${program}, ${branch}, ${semester}, ${section}, ${title.slice(0, 200)}, ${content}, ${JSON.stringify(files)}, ${req.user.id}, ${ay}, ${nowISO()})`;
+  await addAudit('NOTE_ADD', req.user.username, `${subject}: ${title.slice(0, 60)}${files.length ? ` +${files.length} file` : ''}`);
+  res.status(201).json({ ok: true, message: `Notes publish ho gaye 📖${files.length ? ` · ${files.length} file attached` : ''} — students ko dikh jayenge.` });
 }));
 app.delete('/api/notes/:id', requireAuth, requireRole('teacher', 'admin'), H(async (req, res) => {
   const row = (await sql`SELECT * FROM notes WHERE id = ${Number(req.params.id)}`)[0];
   if (!row) return res.status(404).json({ error: 'Note not found.' });
   if (req.user.role !== 'admin' && row.teacher_id !== req.user.id) return res.status(403).json({ error: 'Sirf apne notes delete kar sakte ho.' });
   await sql`DELETE FROM notes WHERE id = ${row.id}`;
+  for (const f of parseFileMeta(row.files)) { try { await sql`DELETE FROM files WHERE id = ${f.id}`; } catch {} } /* v116: storage cleanup */
   await addAudit('NOTE_DEL', req.user.username, `#${row.id}`);
   res.json({ ok: true, message: 'Note deleted.' });
+}));
+
+/* ================= v116: FILE STORAGE — notes/assignment attachments (512MB-safe) =================
+   Images teacher ke phone/laptop pe hi canvas-se compress hoti hain (~90% chhoti). Har file 8MB cap.
+   420MB quota guard — clear message ke saath block. DB me BYTEA + chhoti metadata row.
+   Future: SUPABASE_URL + SUPABASE_SERVICE_KEY env do to Storage (1GB free) pe move ho jayega. */
+const FILE_MAX_BYTES = 8 * 1024 * 1024;
+const FILE_QUOTA_BYTES = 420 * 1024 * 1024;
+const parseFileMeta = (v) => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a.filter((f) => f && f.id) : []; } catch { return []; } };
+const sanitizeFileMeta = (v) => (Array.isArray(v) ? v.filter((f) => f && f.id && /^[A-Za-z0-9]+$/.test(String(f.id).slice(0, 24))).slice(0, 10).map((f) => ({ id: String(f.id).slice(0, 24), name: String(f.name || 'file').slice(0, 120), mime: String(f.mime || '').slice(0, 80), size: Number(f.size) || 0 })) : []);
+app.post('/api/files', requireAuth, requireRole('teacher', 'admin'), H(async (req, res) => {
+  const b = req.body || {};
+  const name = String(b.name || 'file').slice(0, 120);
+  const mime = String(b.mime || 'application/octet-stream').slice(0, 80);
+  if (!b.dataB64) return res.status(400).json({ error: 'File data nahi mila.' });
+  const buf = Buffer.from(String(b.dataB64), 'base64');
+  if (!buf.length) return res.status(400).json({ error: 'File khaali hai.' });
+  if (buf.length > FILE_MAX_BYTES) return res.status(400).json({ error: `${name} — 8MB se chhota hona chahiye (abhi ${(buf.length / 1048576).toFixed(1)}MB). Bada PDF ho to Google Drive link note text me paste karo.` });
+  const [{ b: used }] = await sql`SELECT COALESCE(SUM(size), 0)::bigint AS b FROM files`;
+  if (Number(used) + buf.length > FILE_QUOTA_BYTES) return res.status(400).json({ error: `File storage limit paas hai (${(Number(used) / 1048576).toFixed(0)}MB / 420MB). Purane notes/assignments ki files delete karo, ya admin Supabase Storage (1GB free) upgrade kare.` });
+  const id = 'F' + crypto.randomBytes(8).toString('hex').toUpperCase();
+  await sql`INSERT INTO files (id, name, mime, size, data, by, created_at) VALUES (${id}, ${name}, ${mime}, ${buf.length}, ${buf}, ${req.user.id}, ${nowISO()})`;
+  await addAudit('FILE_UP', req.user.username, `${name} (${(buf.length / 1024).toFixed(0)}KB)`);
+  res.status(201).json({ ok: true, id, name, mime, size: buf.length });
+}));
+app.get('/api/files/:id', requireAuth, H(async (req, res) => {
+  const row = (await sql`SELECT name, mime, data FROM files WHERE id = ${String(req.params.id)}`)[0];
+  if (!row || !row.data) return res.status(404).json({ error: 'File not found.' });
+  res.setHeader('Content-Type', row.mime || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(row.name || 'file')}"`);
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.send(Buffer.from(row.data));
+}));
+app.get('/api/admin/storage', requireAuth, requireRole('admin'), H(async (req, res) => {
+  const [r] = await sql`SELECT COUNT(*)::int AS c, COALESCE(SUM(size), 0)::bigint AS b FROM files`;
+  res.json({ files: r.c, usedBytes: Number(r.b), usedMB: Math.round(Number(r.b) / 1048576 * 10) / 10, capMB: Math.round(FILE_QUOTA_BYTES / 1048576) });
 }));
 
 /* ================= v112: PARENT NOTIFICATIONS — absent alerts + SPR inbox ================= */
@@ -1679,7 +1826,7 @@ app.post('/api/spr/send', requireAuth, requireRole('teacher', 'admin'), H(async 
 /* ================= v112: DANGER ZONE — wipe ALL data (fresh BCA/BBA start) =================
    Supabase ke har table ka data delete — sirf logged-in admin account bachta hai.
    Whitelist-fixed table names (sql.unsafe safe hai — user input table name me nahi jata). */
-const WIPE_TABLES = ['entries', 'selfmarks', 'markcodes', 'certs', 'assignment_subs', 'assignments', 'notes', 'pnotifs', 'marks', 'results', 'leaves', 'corrections', 'dwr_days', 'dwr', 'timetable', 'holidays', 'announcements', 'records', 'otps', 'audit'];
+const WIPE_TABLES = ['entries', 'selfmarks', 'markcodes', 'certs', 'assignment_subs', 'assignments', 'notes', 'files', 'pnotifs', 'marks', 'results', 'leaves', 'corrections', 'dwr_days', 'dwr', 'timetable', 'holidays', 'announcements', 'records', 'otps', 'audit'];
 app.post('/api/admin/wipe', requireAuth, requireRole('admin'), H(async (req, res) => {
   const phrase = String((req.body || {}).confirm || '').trim();
   if (phrase !== 'DELETE ALL') return res.status(400).json({ error: 'Confirm box me exactly "DELETE ALL" likho — ye irreversible hai.' });
